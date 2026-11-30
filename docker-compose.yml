@@ -1,0 +1,75 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sosia-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sosia}
+      POSTGRES_USER: ${POSTGRES_USER:-sosia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sosia_local_secret}
+    volumes:
+      - sosia_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sosia} -d ${POSTGRES_DB:-sosia}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sosia-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sosia-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3001
+      TZ: ${TZ:-America/Bogota}
+      DATABASE_URL: postgres://${POSTGRES_USER:-sosia}:${POSTGRES_PASSWORD:-sosia_local_secret}@postgres:5432/${POSTGRES_DB:-sosia}
+      JWT_SECRET: ${JWT_SECRET:-sosia_dev_jwt_secret_change_in_production_32chars}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-gpt-4o-mini}
+      LLM_MAX_ITERATIONS: ${LLM_MAX_ITERATIONS:-40}
+      LLM_MEMORY_WINDOW: ${LLM_MEMORY_WINDOW:-50}
+      MCP_TIMEOUT_MS: ${MCP_TIMEOUT_MS:-60000}
+      DEFAULT_MCP_BEARER_TOKEN: ${DEFAULT_MCP_BEARER_TOKEN:-}
+      BILLING_RESET_CRON: ${BILLING_RESET_CRON:-5 0 * * *}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-SosiaAdmin2026!}
+      SEED_ADMIN_COMPANY: ${SEED_ADMIN_COMPANY:-Soluciones Open Source}
+      SEED_ADMIN_ODOO_URL: ${SEED_ADMIN_ODOO_URL:-https://odoo.solucionesos.com}
+      SEED_ADMIN_ODOO_VERSION: ${SEED_ADMIN_ODOO_VERSION:-18}
+      SEED_ADMIN_MCP_ENDPOINT: ${SEED_ADMIN_MCP_ENDPOINT:-}
+    networks:
+      - sosia-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: sosia-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:80"
+    networks:
+      - sosia-net
+
+volumes:
+  sosia_pgdata:
+
+networks:
+  sosia-net:
+    driver: bridge
