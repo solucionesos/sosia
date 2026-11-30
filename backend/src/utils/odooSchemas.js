@@ -30,7 +30,13 @@ export const ODOO_MODULES = [
   * Proveedores activos: \`[["active","=",true],["supplier_rank",">",0]]\`.
   * Empresas vs Personas: \`["is_company","=",true]\` (empresas) / \`["is_company","=",false]\` (contactos individuales; \`parent_id\` apunta a su empresa).
   * Búsqueda por NIT/RUT/CC (\`vat\`): Usa SIEMPRE \`["vat","ilike","NUMERO_SIN_DV"]\` porque en Odoo puede guardarse con o sin guion de dígito de verificación (ej. \`900123456\` o \`900123456-7\`).
-- **PROHIBICIÓN \`store=False\`**: \`credit\`, \`debit\` y \`total_invoiced\` en \`res.partner\` NO son almacenados; NUNCA los uses en \`domain\` ni en \`aggregate_records\`. Para **Cartera por Cobrar / Cuentas por Pagar por tercero**, agrupa SIEMPRE en \`account.move\` (\`groupby=["partner_id"]\`, \`aggregates=["amount_residual_signed:sum","__count"]\`).`,
+- **PROHIBICIÓN \`store=False\` Y \`customer_rank:sum\`**:
+  * \`credit\`, \`debit\` y \`total_invoiced\` en \`res.partner\` NO son almacenados; NUNCA los uses en \`domain\` ni en \`aggregate_records\`.
+  * **NUNCA sumes \`customer_rank\` (\`customer_rank:sum\`) para contar clientes**: \`customer_rank\` es un contador interno de cuántas facturas/ventas ha tenido un contacto, NO la cantidad de clientes.
+  * Para **contar clientes por ciudad o país**: usa \`aggregate_records\` en \`res.partner\` con \`domain=[["active","=",true],["customer_rank",">",0]]\`, \`groupby=["city"]\` (OMITE \`aggregates\`; el servidor devuelve \`__count\` exacto automáticamente).
+  * Para **cruzar clientes Y ventas/facturación por ciudad** (Odoo NO soporta \`groupby=["partner_id.city"]\`):
+    1. Obtén ventas por cliente con \`aggregate_records\` en \`account.move\` (\`domain=[["move_type","in",["out_invoice","out_refund"]],["state","=","posted"]]\`, \`groupby=["partner_id"]\`, \`aggregates=["amount_total_signed:sum"]\`, \`limit=100\`).
+    2. Consulta \`search_records\` en \`res.partner\` con los IDs obtenidos (\`domain=[["id","in",[...]]]\`, \`fields=["id","name","city","country_id"]\`, \`limit=100\`) para asignar la ciudad real a cada cliente. Si hay variantes de escritura (ej. \`"BOGOTÁ, D.C."\` y \`"Bogotá"\`), consólidalas limpiamente y nunca inventes ni infles cifras.`,
   },
 
   {

@@ -460,7 +460,14 @@ export function sanitizeMcpToolArgs(toolName, rawArgs, { verNum = 18, enabledMod
     }
 
     if (Array.isArray(args.aggregates)) {
-      args.aggregates = args.aggregates.map((a) => translateFieldName(model, a, verNum));
+      const cleanedAggs = args.aggregates
+        .filter((a) => String(a || '').trim() !== '__count')
+        .map((a) => translateFieldName(model, a, verNum));
+      if (cleanedAggs.length === 0) {
+        delete args.aggregates;
+      } else {
+        args.aggregates = cleanedAggs;
+      }
     }
   }
 

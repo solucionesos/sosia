@@ -147,13 +147,21 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     assert.deepEqual(args.fields, ['id', 'name', 'list_price']);
   });
 
-  it('guards empty groupby=[] in aggregate_records and extracts invalid fields from errors', () => {
+  it('guards empty groupby=[] and strips __count from aggregates in aggregate_records', () => {
     const agg = sanitizeMcpToolArgs(
       'aggregate_records',
-      { model: 'sale.order', groupby: [], aggregates: ['amount_total:sum'] },
+      { model: 'sale.order', groupby: [], aggregates: ['amount_total:sum', '__count'] },
       { verNum: 18 }
     );
     assert.deepEqual(agg.groupby, ['company_id']);
+    assert.deepEqual(agg.aggregates, ['amount_total:sum']);
+
+    const aggPartner = sanitizeMcpToolArgs(
+      'aggregate_records',
+      { model: 'res.partner', groupby: ['city'], aggregates: ['__count'] },
+      { verNum: 15 }
+    );
+    assert.equal(aggPartner.aggregates, undefined);
 
     assert.equal(
       extractInvalidFieldFromError("ValueError: Invalid field 'qty_available' on model 'product.product'"),
