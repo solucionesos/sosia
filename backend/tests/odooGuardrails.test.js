@@ -7,8 +7,10 @@ import {
   normalizeOpenAiToolSchema,
   parseOdooDomain,
   sanitizeMcpToolArgs,
+  sanitizeWriteValues,
 } from '../src/utils/odooGuardrails.js';
 import { ODOO_MODULES, selectRelevantModules } from '../src/utils/odooSchemas.js';
+import { buildOperationalPlaybooks, hasActionIntent } from '../src/utils/odooActions.js';
 
 describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
   it('flattens union JSON schemas for OpenAI/LM Studio compatibility', () => {
@@ -202,5 +204,71 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     const selIds = selected.map((m) => m.id);
     assert.ok(selIds.includes('sales'));
     assert.ok(selIds.includes('pos'));
+  });
+
+  it('normalizes write payloads (One2many [0,0,{}], Many2many [[6,0,[]]], HH:MM hours, and line qty aliases)', () => {
+    // 1. Sale order with plain objects & 'quantity' alias -> auto-wrapped [0,0,{product_uom_qty}]
+    const soVals = sanitizeWriteValues(
+      'sale.order',
+      {
+        partner_id: 42,
+        order_line: [{ product_id: 7, name: 'Licencia Odoo', quantity: 3, price_unit: 150000 }],
+      },
+      18
+    );
+    assert.deepEqual(soVals, {
+      partner_id: 42,
+      order_line: [[0, 0, { product_id: 7, name: 'Licencia Odoo', product_uom_qty: 3, price_unit: 150000 }]],
+    });
+
+    // 2. Invoice with 'product_uom_qty' alias & flat sale_line_ids -> [0,0,{quantity, sale_line_ids: [[6,0,[...]]]}]
+    const invVals = sanitizeWriteValues(
+      'account.move',
+      {
+        move_type: 'out_invoice',
+        partner_id: 42,
+        invoice_line_ids: [
+          { product_id: 7, name: 'Licencia Odoo', product_uom_qty: 2, price_unit: 150000, sale_line_ids: [99] },
+        ],
+      },
+      18
+    );
+    assert.deepEqual(invVals.invoice_line_ids, [
+      [0, 0, { product_id: 7, name: 'Licencia Odoo', quantity: 2, price_unit: 150000, sale_line_ids: [[6, 0, [99]]] }],
+    ]);
+
+    // 3. Task on Odoo 18 with user_id=[56], planned_hours="02:30" -> user_ids=[[6,0,[56]]], allocated_hours=2.5
+    const taskVals = sanitizeWriteValues(
+      'project.task',
+      { name: 'Configurar DIAN', project_id: 5, user_id: [56], planned_hours: '02:30' },
+      18
+    );
+    assert.deepEqual(taskVals, {
+      name: 'Configurar DIAN',
+      project_id: 5,
+      user_ids: [[6, 0, [56]]],
+      allocated_hours: 2.5,
+    });
+
+    // 4. Timesheet with HH:MM string "01:15" -> unit_amount = 1.25
+    const tsVals = sanitizeWriteValues(
+      'account.analytic.line',
+      { project_id: 5, task_id: 10, employee_id: 3, unit_amount: '01:15', name: 'Desarrollo' },
+      18
+    );
+    assert.equal(tsVals.unit_amount, 1.25);
+  });
+
+  it('detects transactional action intents and builds version-specific operational playbooks', () => {
+    assert.equal(hasActionIntent('Monta una cotización para Casa Vegetariana'), true);
+    assert.equal(hasActionIntent('Registra 3 horas en la tarea de nómina'), true);
+    assert.equal(hasActionIntent('Envía la factura FE2018 por correo'), true);
+    assert.equal(hasActionIntent('¿Cuánto vendimos ayer?'), false);
+
+    const pb15 = buildOperationalPlaybooks(15);
+    const pb18 = buildOperationalPlaybooks(18);
+    assert.match(pb15, /"ref": "Referencia o Nro Factura"/);
+    assert.match(pb18, /"memo": "Referencia o Nro Factura"/);
+    assert.match(pb18, /action_invoice_sent/);
   });
 });

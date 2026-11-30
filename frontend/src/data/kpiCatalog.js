@@ -182,3 +182,162 @@ export const KPI_ROLES = [
     ],
   },
 ];
+
+export const ACTION_CATEGORIES = [
+  {
+    id: 'act_sales',
+    icon: '🛒',
+    name: 'Ventas, Cotizaciones y CRM',
+    description: 'Montar cotizaciones, confirmar pedidos, enviar correos y leads',
+    actions: [
+      {
+        title: 'Montar nueva cotización de venta',
+        template:
+          'Monta una cotización en borrador para el cliente "[Nombre Cliente]" con: [Cantidad] unidades del producto "[Nombre Producto]".',
+      },
+      {
+        title: 'Crear y confirmar pedido de venta',
+        template:
+          'Crea y confirma a pedido de venta una orden para el cliente "[Nombre Cliente]" con: [Cantidad] x "[Nombre Producto]" a precio unitario [Precio].',
+      },
+      {
+        title: 'Confirmar cotización existente',
+        template:
+          'Confirma la cotización [S000XX] para convertirla en pedido de venta.',
+      },
+      {
+        title: 'Enviar cotización / pedido por correo',
+        template:
+          'Envía por correo electrónico al cliente la cotización/pedido [S000XX].',
+      },
+      {
+        title: 'Crear oportunidad comercial en CRM',
+        template:
+          'Crea una oportunidad en CRM llamada "[Nombre Oportunidad]" para el cliente "[Nombre Cliente]" por un ingreso estimado de [Monto] COP.',
+      },
+    ],
+  },
+  {
+    id: 'act_invoicing',
+    icon: '🧾',
+    name: 'Facturación y Notas Crédito',
+    description: 'Generar facturas, facturar pedidos, publicar y enviar por email',
+    actions: [
+      {
+        title: 'Generar factura de venta directa (borrador)',
+        template:
+          'Genera una factura de venta en borrador para el cliente "[Nombre Cliente]" con fecha de hoy por: [Cantidad] x "[Nombre Producto]" a [Precio] cada uno.',
+      },
+      {
+        title: 'Facturar un pedido de venta confirmado',
+        template:
+          'Genera la factura de cliente correspondiente al pedido de venta confirmado [S000XX].',
+      },
+      {
+        title: 'Publicar / confirmar factura en borrador',
+        template:
+          'Publica y confirma en contabilidad la factura en borrador con ID o número [Borrador / ID].',
+      },
+      {
+        title: 'Enviar factura por correo al cliente',
+        template:
+          'Envía por correo electrónico al cliente la factura publicada [Número Factura, ej. FE2018 o INV/2026/0001].',
+      },
+      {
+        title: 'Registrar factura de compra de proveedor',
+        template:
+          'Registra una factura de compra en borrador del proveedor "[Nombre Proveedor]", referencia "[Nro Factura Proveedor]", con: [Cantidad] x "[Producto/Servicio]" a [Costo].',
+      },
+      {
+        title: 'Generar nota crédito sobre factura',
+        template:
+          'Genera una nota crédito en borrador para revertir la factura [Número Factura] por motivo "[Motivo de devolución/ajuste]".',
+      },
+    ],
+  },
+  {
+    id: 'act_payments',
+    icon: '💳',
+    name: 'Pagos, Recibos y Conciliación',
+    description: 'Reportar cobros, egresos a proveedores y cruzar con facturas',
+    actions: [
+      {
+        title: 'Reportar pago de cliente y conciliar factura',
+        template:
+          'Registra y confirma un recibo de caja (pago de cliente) de "[Nombre Cliente]" por [Monto] COP en el diario "[Banco o Efectivo]" con fecha de hoy, y concílialo con la factura [Número Factura].',
+      },
+      {
+        title: 'Reportar anticipo / recibo de caja sin factura',
+        template:
+          'Registra y publica un recibo de caja del cliente "[Nombre Cliente]" por [Monto] COP en el diario "[Banco o Efectivo]" con referencia "[Concepto]".',
+      },
+      {
+        title: 'Registrar comprobante de egreso a proveedor',
+        template:
+          'Registra y confirma un pago a proveedor (egreso) para "[Nombre Proveedor]" por [Monto] COP desde el diario "[Banco o Efectivo]" y crúzalo con la factura [Número Factura].',
+      },
+      {
+        title: 'Conciliar extractos bancarios pendientes',
+        template:
+          'Revisa las líneas de extracto bancario pendientes por conciliar y cruza las que tengan contrapartida exacta en contabilidad.',
+      },
+    ],
+  },
+  {
+    id: 'act_projects',
+    icon: '⏱️',
+    name: 'Proyectos, Tareas y Tiempos',
+    description: 'Reportar horas ejecutadas, crear tareas, proyectos y cambiar etapas',
+    actions: [
+      {
+        title: 'Reportar horas ejecutadas en tarea (Timesheet)',
+        template:
+          'Registra [2.5] horas hoy para el empleado "[Nombre Empleado]" en el proyecto "[Nombre Proyecto]", tarea "[Nombre Tarea]": "[Descripción del trabajo realizado]".',
+      },
+      {
+        title: 'Crear nueva tarea en un proyecto',
+        template:
+          'Crea una tarea llamada "[Título Tarea]" dentro del proyecto "[Nombre Proyecto]", asignada a "[Nombre Usuario]", con [Horas] horas asignadas y fecha límite [YYYY-MM-DD].',
+      },
+      {
+        title: 'Cambiar estado o etapa de una tarea',
+        template:
+          'Actualiza la tarea "[Nombre Tarea]" del proyecto "[Nombre Proyecto]" al estado finalizada (hecha).',
+      },
+      {
+        title: 'Crear nuevo proyecto',
+        template:
+          'Crea un nuevo proyecto llamado "[Nombre Proyecto]" para el cliente "[Nombre Cliente]" con registro de hojas de horas habilitado.',
+      },
+    ],
+  },
+  {
+    id: 'act_supply',
+    icon: '🏭',
+    name: 'Contactos, Compras, Stock y MRP',
+    description: 'Crear terceros, órdenes de compra, fabricación y notas en chatter',
+    actions: [
+      {
+        title: 'Crear nuevo cliente o proveedor',
+        template:
+          'Crea un nuevo cliente empresa llamado "[Razón Social]", NIT "[900123456]", correo "[correo@empresa.com]", teléfono "[3001234567]", ciudad "[Bogotá]".',
+      },
+      {
+        title: 'Montar orden de compra a proveedor',
+        template:
+          'Crea una orden de compra para el proveedor "[Nombre Proveedor]" con: [Cantidad] unidades de "[Nombre Producto]" a costo unitario [Costo].',
+      },
+      {
+        title: 'Crear orden de fabricación (MRP)',
+        template:
+          'Crea y confirma una orden de fabricación para producir [Cantidad] unidades del producto "[Producto Terminado]".',
+      },
+      {
+        title: 'Dejar nota interna en un documento',
+        template:
+          'Agrega una nota interna en el chatter del documento [Modelo / Número, ej. pedido S00018 o factura FE2018]: "[Texto de la nota interna]".',
+      },
+    ],
+  },
+];
+

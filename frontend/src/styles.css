@@ -1058,7 +1058,7 @@ body {
 
 .kpi-popover-header {
   background: var(--sos-plum);
-  padding: 0.7rem 1rem;
+  padding: 0.55rem 0.9rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1066,6 +1066,39 @@ body {
   font-size: 0.85rem;
   font-weight: 700;
   border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.kpi-mode-tabs {
+  display: flex;
+  gap: 0.35rem;
+  background: rgba(20, 12, 18, 0.55);
+  padding: 0.2rem;
+  border-radius: 9px;
+}
+
+.kpi-mode-tab {
+  background: transparent;
+  border: none;
+  color: #dfd6dd;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.35rem 0.7rem;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  transition: all 0.15s;
+}
+
+.kpi-mode-tab:hover {
+  color: var(--sos-white);
+}
+
+.kpi-mode-tab.active {
+  background: var(--sos-orange);
+  color: var(--sos-white);
 }
 
 .kpi-popover-hint {

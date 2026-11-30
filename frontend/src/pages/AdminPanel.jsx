@@ -210,6 +210,13 @@ export function AdminPanel({ token }) {
           >
             📊 Auditoría de Tokens ({logs.length})
           </button>
+          <button
+            type="button"
+            className={`btn-action ${tab === 'mcp_guide' ? 'active' : ''}`}
+            onClick={() => setTab('mcp_guide')}
+          >
+            🔑 Guía Permisos MCP Odoo
+          </button>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -337,7 +344,7 @@ export function AdminPanel({ token }) {
             </tbody>
           </table>
         </div>
-      ) : (
+      ) : tab === 'audit' ? (
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead>
@@ -372,6 +379,71 @@ export function AdminPanel({ token }) {
                   <td>{((l.duration_ms || 0) / 1000).toFixed(1)}s</td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="admin-table-wrap" style={{ padding: '1rem 1.25rem' }}>
+          <h3 style={{ color: '#E17726', fontSize: '0.95rem', marginBottom: '0.4rem' }}>
+            Matriz de Modelos y Permisos MCP en Odoo para Consultas + Ejecución de Órdenes
+          </h3>
+          <p style={{ fontSize: '0.79rem', color: '#dfd6dd', marginBottom: '0.85rem' }}>
+            Para que los usuarios puedan ejecutar movimientos desde el chat (cotizaciones, facturas,
+            envíos de correo, pagos, proyectos, tareas y hojas de horas), habilita estos modelos y
+            permisos en el módulo MCP de cada instancia Odoo:
+          </p>
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Proceso Operativo</th>
+                <th>Modelos Técnicos Odoo</th>
+                <th>Permisos CRUD</th>
+                <th>Allow Method Calls</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Contactos y CRM</strong></td>
+                <td><code>res.partner</code>, <code>crm.lead</code></td>
+                <td><code>read, create, write</code></td>
+                <td><code>crm.lead</code> (para <code>action_set_won</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Cotizaciones y Pedidos de Venta</strong></td>
+                <td><code>sale.order</code>, <code>sale.order.line</code>, <code>product.product</code></td>
+                <td><code>sale.order</code>/<code>line</code>: <code>read, create, write</code> | <code>product.product</code>: <code>read</code></td>
+                <td><code>sale.order</code> (para <code>action_confirm</code>, <code>action_cancel</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Facturación y Notas Crédito</strong></td>
+                <td><code>account.move</code>, <code>account.move.line</code>, <code>account.journal</code></td>
+                <td><code>account.move</code>: <code>read, create, write</code> | <code>line</code>/<code>journal</code>: <code>read</code></td>
+                <td><code>account.move</code> (para <code>action_post</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Envío de Facturas / Cotizaciones por Email</strong></td>
+                <td><code>mail.template</code> (con PDF adjunto) o chatter en <code>account.move</code>/<code>sale.order</code></td>
+                <td><code>mail.template</code>: <code>read</code> | documento: <code>write</code></td>
+                <td><code>mail.template</code> (para <code>send_mail</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Pagos, Recibos de Caja y Conciliación</strong></td>
+                <td><code>account.payment</code>, <code>account.partial.reconcile</code>, <code>account.bank.statement.line</code></td>
+                <td><code>payment</code>: <code>read, create, write</code> | <code>partial.reconcile</code>: <code>read, create</code> | <code>statement.line</code>: <code>read, write</code></td>
+                <td><code>account.payment</code> (para <code>action_post</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Proyectos, Tareas y Hojas de Horas</strong></td>
+                <td><code>project.project</code>, <code>project.task</code>, <code>account.analytic.line</code>, <code>hr.employee</code></td>
+                <td><code>project</code>/<code>task</code>/<code>analytic.line</code>: <code>read, create, write</code> | <code>hr.employee</code>: <code>read</code></td>
+                <td>No requerido (usa CRUD directo)</td>
+              </tr>
+              <tr>
+                <td><strong>Compras, Inventarios y Fabricación</strong></td>
+                <td><code>purchase.order</code>, <code>stock.picking</code>, <code>stock.quant</code>, <code>mrp.production</code></td>
+                <td><code>read, create, write</code></td>
+                <td><code>purchase.order</code> (<code>button_confirm</code>), <code>mrp.production</code> (<code>action_confirm</code>)</td>
+              </tr>
             </tbody>
           </table>
         </div>

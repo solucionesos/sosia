@@ -218,6 +218,30 @@ async function getOrFetchTenantMeta(client, tenant, endpoint, toolNamesSet) {
 }
 
 function checkModelAccessPreflight(toolName, args, enabledModelsMap) {
+  // Deterministic ERP anti-footgun guardrails regardless of enabledModelsMap:
+  if (toolName === 'create_record' && args?.model === 'account.move.line') {
+    return {
+      error: true,
+      code: 'DIRECT_MOVE_LINE_CREATE_FORBIDDEN',
+      model: 'account.move.line',
+      message:
+        'PROHIBIDO usar create_record directamente sobre "account.move.line" (rompe el cuadre contable e impuestos). Usa create_record o update_record sobre "account.move" pasando "invoice_line_ids": [[0, 0, {"product_id": ID, "name": "...", "quantity": CANT, "price_unit": PRECIO}]].',
+    };
+  }
+
+  if (
+    toolName === 'call_model_method' &&
+    (args?.method === 'action_invoice_sent' || args?.method === 'action_quotation_send')
+  ) {
+    return {
+      error: true,
+      code: 'UI_ONLY_WIZARD_METHOD',
+      model: args?.model,
+      method: args?.method,
+      message: `El método "${args.method}" solo abre una ventana emergente UI y NO envía ningún correo electrónico. Para enviar el correo realmente: (1) si "mail.template" está habilitado, llama call_model_method en "mail.template" con method="send_mail", record_ids=[TEMPLATE_ID], args=[RECORD_ID], kwargs={"force_send": true}; o (2) usa la herramienta "post_message" con subtype="comment", partner_ids=[PARTNER_ID] y (en facturas) update_record {"is_move_sent": true}.`,
+    };
+  }
+
   if (!enabledModelsMap || enabledModelsMap.size === 0 || !args?.model) {
     return null;
   }
@@ -231,6 +255,18 @@ function checkModelAccessPreflight(toolName, args, enabledModelsMap) {
     post_message: 'write',
     delete_record: 'unlink',
   };
+
+  if (toolName === 'call_model_method') {
+    if (!enabledModelsMap.has(args.model)) {
+      return {
+        error: true,
+        code: 'MODEL_NOT_ENABLED_IN_MCP',
+        model: args.model,
+        message: `El modelo "${args.model}" NO está habilitado en la configuración MCP de este Odoo. Habilita "${args.model}" con permisos [read, write] y la casilla "allow_method_calls" en Odoo MCP.`,
+      };
+    }
+    return null;
+  }
 
   const reqOp = requiredOpByTool[toolName];
   if (!reqOp) return null;

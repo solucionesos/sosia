@@ -124,6 +124,20 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
     });
   }
 
+  function handlePrefillAction(template) {
+    setInput(template);
+    setTimeout(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      // Select the first [Placeholder] inside the template for fast editing!
+      const match = template.match(/\[[^\]]+\]/);
+      if (match && match.index !== undefined) {
+        el.setSelectionRange(match.index, match.index + match[0].length);
+      }
+    }, 30);
+  }
+
   return (
     <>
       <div className="messages-container">
@@ -166,13 +180,17 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
       </div>
 
       <form className="input-bar" onSubmit={handleSubmit}>
-        <KpiMenu disabled={sending} onSelectPrompt={sendMessage} />
+        <KpiMenu
+          disabled={sending}
+          onSelectPrompt={sendMessage}
+          onPrefillInput={handlePrefillAction}
+        />
         <input
           ref={inputRef}
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Consulta con precisión: contactos, facturación, ventas, compras, inventarios, fabricación, POS, pagos, proyectos y tareas..."
+          placeholder="Consulta KPIs o da órdenes: crear cotización, facturar, enviar correo, registrar pago, tarea u horas..."
           autoComplete="off"
           required
         />

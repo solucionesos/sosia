@@ -1,5 +1,6 @@
 import { computeOdooDateContext } from './odooGuardrails.js';
 import { selectRelevantModules } from './odooSchemas.js';
+import { buildOperationalPlaybooks, hasActionIntent } from './odooActions.js';
 
 export function formatCurrentTimestamp(now = new Date(), timeZone = 'America/Bogota') {
   return computeOdooDateContext(now, timeZone).localNowStr;
@@ -62,6 +63,15 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
     .map((mod) => mod.buildRules(verNum, enabledModelsMap))
     .join('\n\n');
 
+  const hasWriteModelsEnabled =
+    !enabledModelsMap ||
+    enabledModelsMap.size === 0 ||
+    Array.from(enabledModelsMap.values()).some(
+      (info) => info?.operations?.create || info?.operations?.write
+    );
+  const includeActionsPlaybook = hasActionIntent(userMessage) || hasWriteModelsEnabled;
+  const actionsPlaybook = includeActionsPlaybook ? '\n' + buildOperationalPlaybooks(verNum) : '';
+
   let basePrompt = `${header}
 
 REGLAS INFALIBLES DE EJECUCIÓN MCP (PRECISIÓN 100% EN ODOO ${ver}):
@@ -81,7 +91,7 @@ REGLAS INFALIBLES DE EJECUCIÓN MCP (PRECISIÓN 100% EN ODOO ${ver}):
    - Si el usuario pregunta por un módulo cuyo modelo NO está en \`MODELOS HABILITADOS EN MCP\`, NO intentes llamarlo en bucle: verifica si puedes responder con un modelo contable habilitado (ej. compras facturadas en \`account.move\` con \`move_type="in_invoice"\` o tesorería en \`account.move\` con diarios \`bank\`/\`cash\`) e informa amablemente qué modelo técnico y permisos (\`[read]\`, \`[create]\`, \`[write]\`) debe activar en Odoo MCP para habilitar ese módulo completo.
 
 ESQUEMAS Y REGLAS EXACTAS POR MÓDULO (ODOO ${ver}):
-${moduleDocs}`;
+${moduleDocs}${actionsPlaybook}`;
 
   if (tenant.custom_instructions && String(tenant.custom_instructions).trim() !== '') {
     basePrompt += `\n\nREGLAS Y ESPECIALIZACIÓN PROPIA DE ESTA EMPRESA (${companyName}):\n${String(tenant.custom_instructions).trim()}`;

@@ -471,17 +471,104 @@ export function sanitizeMcpToolArgs(toolName, rawArgs, { verNum = 18, enabledMod
     }
   }
 
-  // 6. create_record / update_record values translation
+  // 6. create_record / update_record values translation & ORM command normalization
   if ((toolName === 'create_record' || toolName === 'update_record') && args.values && typeof args.values === 'object') {
-    const cleanValues = {};
-    for (const [k, v] of Object.entries(args.values)) {
-      const tk = translateFieldName(model, k, verNum);
-      cleanValues[tk] = v;
-    }
-    args.values = cleanValues;
+    args.values = sanitizeWriteValues(model, args.values, verNum);
   }
 
   return args;
+}
+
+const ONE2MANY_CHILD_MODEL = {
+  'sale.order:order_line': 'sale.order.line',
+  'purchase.order:order_line': 'purchase.order.line',
+  'account.move:invoice_line_ids': 'account.move.line',
+  'mrp.bom:bom_line_ids': 'mrp.bom.line',
+  'mrp.production:move_raw_ids': 'stock.move',
+};
+
+const MANY2MANY_FIELDS = new Set([
+  'user_ids',
+  'tag_ids',
+  'category_id',
+  'tax_ids',
+  'taxes_id',
+  'tax_id',
+  'partner_ids',
+  'sale_line_ids',
+]);
+
+const FLOAT_HOUR_FIELDS = new Set([
+  'unit_amount',
+  'allocated_hours',
+  'planned_hours',
+  'effective_hours',
+]);
+
+/**
+ * Normalizes `values` payload for `create_record` and `update_record`:
+ * - Translates version-specific field names (e.g. ref <-> memo, planned_hours <-> allocated_hours, user_id -> user_ids).
+ * - Converts "HH:MM" strings on hour fields (e.g. "02:30" -> 2.5).
+ * - Wraps flat integer arrays on Many2many fields into `[[6, 0, [...]]]` for universal Odoo 14–19 compatibility.
+ * - Wraps plain dicts inside One2many line fields (`order_line`, `invoice_line_ids`, etc.) into `[0, 0, {...}]`
+ *   and normalizes line quantity field names (`product_uom_qty` vs `product_qty` vs `quantity`).
+ */
+export function sanitizeWriteValues(model, rawValues, verNum = 18) {
+  if (!rawValues || typeof rawValues !== 'object' || Array.isArray(rawValues)) {
+    return rawValues;
+  }
+
+  const cleanValues = {};
+
+  for (const [rawKey, rawVal] of Object.entries(rawValues)) {
+    const key = translateFieldName(model, rawKey, verNum);
+    let val = rawVal;
+
+    // Normalize line quantity aliases inside child line models
+    let finalKey = key;
+    if (model === 'sale.order.line' && (key === 'quantity' || key === 'qty' || key === 'product_qty')) {
+      finalKey = 'product_uom_qty';
+    } else if (model === 'purchase.order.line' && (key === 'quantity' || key === 'qty' || key === 'product_uom_qty')) {
+      finalKey = 'product_qty';
+    } else if (model === 'account.move.line' && (key === 'product_uom_qty' || key === 'product_qty' || key === 'qty')) {
+      finalKey = 'quantity';
+    }
+
+    // Convert "HH:MM" strings to decimal hours on float_time fields
+    if (FLOAT_HOUR_FIELDS.has(finalKey) && typeof val === 'string' && /^\d{1,4}:\d{2}$/.test(val.trim())) {
+      const [h, m] = val.trim().split(':').map(Number);
+      val = Math.round((h + m / 60) * 10000) / 10000;
+    }
+
+    // Wrap flat integer list [1, 2] into Many2many command [[6, 0, [1, 2]]]
+    if (MANY2MANY_FIELDS.has(finalKey) && Array.isArray(val)) {
+      if (val.length === 0) {
+        val = [[6, 0, []]];
+      } else if (val.every((item) => Number.isInteger(item))) {
+        val = [[6, 0, val]];
+      }
+    }
+
+    // Wrap & sanitize One2many nested line commands (order_line, invoice_line_ids, etc.)
+    const childModel = ONE2MANY_CHILD_MODEL[`${model}:${finalKey}`];
+    if (childModel && Array.isArray(val)) {
+      val = val.map((entry) => {
+        // Plain object -> wrap in [0, 0, {...}]
+        if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+          return [0, 0, sanitizeWriteValues(childModel, entry, verNum)];
+        }
+        // ORM command tuple [0, 0, {...}] or [1, id, {...}]
+        if (Array.isArray(entry) && entry.length === 3 && entry[2] && typeof entry[2] === 'object' && !Array.isArray(entry[2])) {
+          return [entry[0], entry[1], sanitizeWriteValues(childModel, entry[2], verNum)];
+        }
+        return entry;
+      });
+    }
+
+    cleanValues[finalKey] = val;
+  }
+
+  return cleanValues;
 }
 
 /**
