@@ -1,0 +1,566 @@
+/**
+ * Deterministic guardrails, domain parser, schema normalizer, and version-aware
+ * field/model translator for Odoo MCP (Odoo 14 through 19+).
+ */
+
+const STOCK_DEPENDENT_PRODUCT_FIELDS = new Set([
+  'qty_available',
+  'virtual_available',
+  'free_qty',
+  'incoming_qty',
+  'outgoing_qty',
+  'is_storable',
+  'nbr_reordering_rules',
+  'reordering_min_qty',
+  'reordering_max_qty',
+]);
+
+const OPERATOR_MAP = {
+  '==': '=',
+  '===': '=',
+  '!==': '!=',
+  '<>': '!=',
+  LIKE: 'like',
+  ILIKE: 'ilike',
+  IN: 'in',
+  'NOT IN': 'not in',
+};
+
+/**
+ * Flattens JSON Schema union types (e.g. ["array", "string", "null"]) into clean
+ * single-type schemas compatible with all OpenAI/LM Studio/Ollama tool-calling engines.
+ */
+export function normalizeOpenAiToolSchema(schema) {
+  if (!schema || typeof schema !== 'object') {
+    return { type: 'object', properties: {} };
+  }
+
+  const clone = Array.isArray(schema) ? [...schema] : { ...schema };
+
+  if (Array.isArray(clone.type)) {
+    const nonNull = clone.type.filter((t) => t !== 'null');
+    // Prefer 'array' when ["array", "string"] (e.g. Odoo domain parameter)
+    if (nonNull.includes('array')) {
+      clone.type = 'array';
+      if (!clone.items) {
+        clone.items = {};
+      }
+    } else {
+      clone.type = nonNull[0] || 'string';
+    }
+  }
+
+  if (clone.properties && typeof clone.properties === 'object') {
+    const cleanProps = {};
+    for (const [k, v] of Object.entries(clone.properties)) {
+      cleanProps[k] = normalizeOpenAiToolSchema(v);
+    }
+    clone.properties = cleanProps;
+  }
+
+  if (clone.items && typeof clone.items === 'object') {
+    clone.items = normalizeOpenAiToolSchema(clone.items);
+  }
+
+  return clone;
+}
+
+/**
+ * Parses a stringified Odoo domain (supporting both JSON and Python tuple/literal syntax
+ * like "[('state', '=', 'posted'), ('is_move_sent', '=', False)]") into a valid JS Array.
+ */
+export function parseOdooDomain(rawDomain) {
+  if (rawDomain == null || rawDomain === '') return [];
+  if (Array.isArray(rawDomain)) return rawDomain;
+
+  if (typeof rawDomain === 'string') {
+    const trimmed = rawDomain.trim();
+    if (!trimmed || trimmed === '[]') return [];
+
+    // 1. Try direct JSON.parse first
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {
+      // Fall through to Python-literal conversion
+    }
+
+    // 2. Convert Python domain syntax: tuples (...), single quotes, True/False/None
+    const converted = convertPythonDomainToJson(trimmed);
+    try {
+      const parsed = JSON.parse(converted);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {
+      // Return original string if unparseable so Odoo can report syntax error
+      return rawDomain;
+    }
+  }
+
+  return [];
+}
+
+function convertPythonDomainToJson(str) {
+  let out = '';
+  let inSingle = false;
+  let inDouble = false;
+
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    const prev = i > 0 ? str[i - 1] : '';
+
+    if (ch === "'" && !inDouble && prev !== '\\') {
+      inSingle = !inSingle;
+      out += '"';
+      continue;
+    }
+    if (ch === '"' && !inSingle && prev !== '\\') {
+      inDouble = !inDouble;
+      out += '"';
+      continue;
+    }
+    if (inSingle && ch === '"') {
+      out += '\\"';
+      continue;
+    }
+    if (!inSingle && !inDouble) {
+      if (ch === '(') {
+        out += '[';
+        continue;
+      }
+      if (ch === ')') {
+        out += ']';
+        continue;
+      }
+    }
+    out += ch;
+  }
+
+  // Replace standalone Python keywords outside quotes
+  return out
+    .replace(/\bTrue\b/g, 'true')
+    .replace(/\bFalse\b/g, 'false')
+    .replace(/\bNone\b/g, 'null')
+    .replace(/,\s*]/g, ']');
+}
+
+/**
+ * Translates model names across Odoo versions (e.g. stock.production.lot <-> stock.lot).
+ */
+export function translateModelName(model, verNum = 18) {
+  const m = String(model || '').trim();
+  if (verNum <= 15 && m === 'stock.lot') return 'stock.production.lot';
+  if (verNum >= 16 && m === 'stock.production.lot') return 'stock.lot';
+  return m;
+}
+
+/**
+ * Translates a single field name for a given model and Odoo version.
+ */
+export function translateFieldName(model, fieldExpr, verNum = 18) {
+  const raw = String(fieldExpr || '').trim();
+  if (!raw) return raw;
+
+  // Preserve :granularity or :agg operator suffix (e.g. "date_planned_start:month" or "planned_hours:sum")
+  const colonIdx = raw.indexOf(':');
+  const baseField = colonIdx === -1 ? raw : raw.slice(0, colonIdx);
+  const suffix = colonIdx === -1 ? '' : raw.slice(colonIdx);
+
+  let mapped = baseField;
+
+  if (model === 'account.move') {
+    if (mapped === 'invoice_payment_state') mapped = 'payment_state';
+    if (mapped === 'mail_sent' || mapped === 'is_sent' || mapped === 'sent') mapped = 'is_move_sent';
+  } else if (model === 'account.move.line') {
+    if (verNum <= 15) {
+      if (mapped === 'account_type') mapped = 'account_id.internal_type';
+    } else {
+      if (mapped === 'exclude_from_invoice_tab') mapped = 'display_type';
+      if (mapped === 'account_id.internal_type' || mapped === 'internal_type') mapped = 'account_type';
+    }
+  } else if (model === 'account.payment') {
+    if (verNum >= 18 && mapped === 'ref') mapped = 'memo';
+    if (verNum <= 17 && mapped === 'memo') mapped = 'ref';
+  } else if (model === 'product.product' || model === 'product.template') {
+    if (verNum >= 18 && mapped === 'detailed_type') mapped = 'type';
+    if (verNum <= 17 && mapped === 'is_storable') mapped = verNum >= 15 ? 'detailed_type' : 'type';
+  } else if (model === 'stock.move') {
+    if (verNum <= 16 && mapped === 'quantity') mapped = 'quantity_done';
+    if (verNum >= 17 && mapped === 'quantity_done') mapped = 'quantity';
+  } else if (model === 'stock.move.line') {
+    if (verNum <= 16 && mapped === 'quantity') mapped = 'qty_done';
+    if (verNum >= 17 && mapped === 'qty_done') mapped = 'quantity';
+  } else if (model === 'mrp.production') {
+    if (verNum <= 16) {
+      if (mapped === 'date_start') mapped = 'date_planned_start';
+      if (mapped === 'date_finished') mapped = 'date_planned_finished';
+    } else {
+      if (mapped === 'date_planned_start') mapped = 'date_start';
+      if (mapped === 'date_planned_finished') mapped = 'date_finished';
+    }
+  } else if (model === 'project.project') {
+    if (verNum <= 16 && mapped === 'allocated_hours') mapped = 'planned_hours';
+    if (verNum >= 17 && mapped === 'planned_hours') mapped = 'allocated_hours';
+  } else if (model === 'project.task') {
+    if (verNum >= 15 && mapped === 'user_id') mapped = 'user_ids';
+    if (verNum >= 15 && mapped.startsWith('user_id.')) mapped = 'user_ids.' + mapped.slice(8);
+    if (verNum <= 14 && mapped === 'user_ids') mapped = 'user_id';
+    if (verNum <= 16 && mapped === 'allocated_hours') mapped = 'planned_hours';
+    if (verNum >= 17 && mapped === 'planned_hours') mapped = 'allocated_hours';
+  }
+
+  return mapped + suffix;
+}
+
+/**
+ * Normalizes and translates an Odoo domain array for the target model and Odoo version.
+ */
+export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasStockModule = true) {
+  const parsed = parseOdooDomain(domainInput);
+  if (!Array.isArray(parsed)) return parsed;
+
+  const result = [];
+
+  for (const item of parsed) {
+    // Logical Polish notation operators: '&', '|', '!'
+    if (typeof item === 'string') {
+      result.push(item.trim());
+      continue;
+    }
+
+    if (!Array.isArray(item)) continue;
+
+    // Nested sub-domain (rare, e.g. [[...]]) -> flatten if someone double-wrapped a single leaf
+    if (item.length > 0 && Array.isArray(item[0]) && item.length !== 3) {
+      result.push(...normalizeDomainForVersion(model, item, verNum, hasStockModule));
+      continue;
+    }
+
+    if (item.length !== 3 || typeof item[0] !== 'string') {
+      result.push(item);
+      continue;
+    }
+
+    let [field, op, val] = item;
+    field = field.trim();
+    op = OPERATOR_MAP[String(op).trim().toUpperCase()] || OPERATOR_MAP[String(op).trim()] || String(op).trim();
+
+    // Normalize stringified Python/JSON booleans where appropriate
+    if (val === 'True' || val === 'true') {
+      if (op === '=' || op === '!=') val = true;
+    } else if (val === 'False' || val === 'false' || val === 'None') {
+      if (op === '=' || op === '!=') val = false;
+    }
+
+    // Special structural domain rewrites across Odoo versions:
+
+    // 1. account.move.line: product lines vs tax/receivable/entry lines
+    if (model === 'account.move.line') {
+      if (verNum <= 15 && field === 'display_type' && op === '=' && val === 'product') {
+        result.push(['exclude_from_invoice_tab', '=', false]);
+        result.push(['display_type', '=', false]);
+        const hasMoveFilter = parsed.some(
+          (c) => Array.isArray(c) && typeof c[0] === 'string' && c[0].startsWith('move_id')
+        );
+        if (!hasMoveFilter) {
+          result.push(['move_id.move_type', 'in', ['out_invoice', 'out_refund', 'in_invoice', 'in_refund']]);
+        }
+        continue;
+      }
+      if (verNum >= 16 && field === 'exclude_from_invoice_tab' && op === '=' && val === false) {
+        result.push(['display_type', '=', 'product']);
+        continue;
+      }
+      if (verNum >= 16 && field === 'exclude_from_invoice_tab' && op === '=' && val === true) {
+        result.push(['display_type', '!=', 'product']);
+        continue;
+      }
+
+      // Receivable / Payable account_type <-> account_id.internal_type
+      if (verNum <= 15 && (field === 'account_type' || field === 'account_id.account_type')) {
+        const mapVal = (v) =>
+          v === 'asset_receivable'
+            ? 'receivable'
+            : v === 'liability_payable'
+              ? 'payable'
+              : v === 'asset_cash'
+                ? 'liquidity'
+                : v;
+        val = Array.isArray(val) ? val.map(mapVal) : mapVal(val);
+        result.push(['account_id.internal_type', op, val]);
+        continue;
+      }
+      if (verNum >= 16 && (field === 'account_id.internal_type' || field === 'internal_type')) {
+        const mapVal = (v) =>
+          v === 'receivable'
+            ? 'asset_receivable'
+            : v === 'payable'
+              ? 'liability_payable'
+              : v === 'liquidity'
+                ? 'asset_cash'
+                : v;
+        val = Array.isArray(val) ? val.map(mapVal) : mapVal(val);
+        result.push(['account_type', op, val]);
+        continue;
+      }
+    }
+
+    // 2. account.payment: state values changed in Odoo 18 ('posted' -> ['in_process', 'paid'], 'cancel' -> 'canceled')
+    if (model === 'account.payment' && field === 'state') {
+      if (verNum >= 18) {
+        if (op === '=' && val === 'posted') {
+          result.push(['state', 'in', ['in_process', 'paid']]);
+          continue;
+        }
+        if (op === '!=' && val === 'posted') {
+          result.push(['state', 'not in', ['in_process', 'paid']]);
+          continue;
+        }
+        if (val === 'cancel') val = 'canceled';
+        if (Array.isArray(val)) {
+          const expanded = [];
+          for (const v of val) {
+            if (v === 'posted') expanded.push('in_process', 'paid');
+            else if (v === 'cancel') expanded.push('canceled');
+            else expanded.push(v);
+          }
+          val = [...new Set(expanded)];
+        }
+      } else {
+        if (val === 'paid' || val === 'in_process') val = 'posted';
+        if (val === 'canceled') val = 'cancel';
+        if (Array.isArray(val)) {
+          val = [...new Set(val.map((v) => (v === 'paid' || v === 'in_process' ? 'posted' : v === 'canceled' ? 'cancel' : v)))];
+        }
+      }
+    }
+
+    // 3. product.product / product.template: detailed_type='product' -> Odoo 18 type='consu' + is_storable=true
+    if ((model === 'product.product' || model === 'product.template') && verNum >= 18) {
+      if ((field === 'detailed_type' || field === 'type') && op === '=' && val === 'product') {
+        result.push(['type', '=', 'consu']);
+        if (hasStockModule) {
+          result.push(['is_storable', '=', true]);
+        }
+        continue;
+      }
+      if (!hasStockModule && field === 'is_storable') {
+        continue;
+      }
+    }
+
+    // 4. project.task: is_closed is non-stored on Odoo 18 -> rewrite to stored 'state' filter!
+    if (model === 'project.task' && field === 'is_closed' && verNum >= 16) {
+      if ((op === '=' && val === false) || (op === '!=' && val === true)) {
+        result.push(['state', 'not in', ['1_done', '1_canceled']]);
+        continue;
+      }
+      if ((op === '=' && val === true) || (op === '!=' && val === false)) {
+        result.push(['state', 'in', ['1_done', '1_canceled']]);
+        continue;
+      }
+    }
+
+    const translatedField = translateFieldName(model, field, verNum);
+    result.push([translatedField, op, val]);
+  }
+
+  return result;
+}
+
+/**
+ * Sanitizes MCP tool arguments before sending to Odoo MCP server.
+ */
+export function sanitizeMcpToolArgs(toolName, rawArgs, { verNum = 18, enabledModelsMap = null } = {}) {
+  const args = rawArgs && typeof rawArgs === 'object' ? { ...rawArgs } : {};
+
+  // Strip null/undefined optional parameters so MCP server uses clean defaults
+  for (const key of Object.keys(args)) {
+    if (args[key] === null || args[key] === undefined) {
+      delete args[key];
+    }
+  }
+
+  if (!args.model) return args;
+
+  args.model = translateModelName(args.model, verNum);
+  const model = args.model;
+
+  // Detect whether stock module models are present when enabledModelsMap is known
+  const hasStockModule =
+    !enabledModelsMap ||
+    enabledModelsMap.size === 0 ||
+    enabledModelsMap.has('stock.quant') ||
+    enabledModelsMap.has('stock.picking') ||
+    enabledModelsMap.has('stock.move');
+
+  // 1. Domain sanitization
+  if (args.domain !== undefined) {
+    args.domain = normalizeDomainForVersion(model, args.domain, verNum, hasStockModule);
+  }
+
+  // 2. Fields array sanitization
+  if (Array.isArray(args.fields)) {
+    const isAll = args.fields.includes('__all__');
+    if (!isAll) {
+      let cleaned = args.fields
+        .map((f) => translateFieldName(model, f, verNum))
+        .filter(Boolean);
+
+      // Remove stock-only product fields if tenant clearly has no stock models enabled
+      if (
+        (model === 'product.product' || model === 'product.template') &&
+        enabledModelsMap &&
+        enabledModelsMap.size > 0 &&
+        !hasStockModule
+      ) {
+        cleaned = cleaned.filter((f) => !STOCK_DEPENDENT_PRODUCT_FIELDS.has(f));
+      }
+
+      // Remove v15-only or v18-only invalid fields
+      if (model === 'account.move' && verNum <= 16) {
+        cleaned = cleaned.filter((f) => f !== 'delivery_date');
+      }
+
+      if (!cleaned.includes('id')) {
+        cleaned.unshift('id');
+      }
+      args.fields = [...new Set(cleaned)];
+    }
+  }
+
+  // 3. Limit clamping (Odoo MCP server caps at 100)
+  if (args.limit !== undefined) {
+    const n = Number(args.limit);
+    args.limit = Number.isFinite(n) ? Math.min(100, Math.max(1, Math.floor(n))) : 25;
+  } else if (toolName === 'search_records' || toolName === 'aggregate_records') {
+    args.limit = 25;
+  }
+
+  // 4. Order translation
+  if (typeof args.order === 'string' && args.order.trim() !== '') {
+    args.order = args.order
+      .split(',')
+      .map((clause) => {
+        const parts = clause.trim().split(/\s+/);
+        if (parts.length === 0 || !parts[0]) return '';
+        parts[0] = translateFieldName(model, parts[0], verNum);
+        return parts.join(' ');
+      })
+      .filter(Boolean)
+      .join(', ');
+  }
+
+  // 5. aggregate_records guardrails
+  if (toolName === 'aggregate_records') {
+    if (!Array.isArray(args.groupby) || args.groupby.length === 0) {
+      // Odoo MCP rejects empty groupby=[]; fallback to company_id (or active/create_uid) for grand totals
+      args.groupby = ['company_id'];
+    } else {
+      args.groupby = args.groupby.map((g) => translateFieldName(model, g, verNum));
+    }
+
+    if (Array.isArray(args.aggregates)) {
+      args.aggregates = args.aggregates.map((a) => translateFieldName(model, a, verNum));
+    }
+  }
+
+  // 6. create_record / update_record values translation
+  if ((toolName === 'create_record' || toolName === 'update_record') && args.values && typeof args.values === 'object') {
+    const cleanValues = {};
+    for (const [k, v] of Object.entries(args.values)) {
+      const tk = translateFieldName(model, k, verNum);
+      cleanValues[tk] = v;
+    }
+    args.values = cleanValues;
+  }
+
+  return args;
+}
+
+/**
+ * Extracts invalid field name from an Odoo ValueError / MCP error message if present.
+ * Examples:
+ * - "Invalid field 'qty_available' on model 'product.product'"
+ * - "Invalid field product.product.qty_available in leaf ..."
+ */
+export function extractInvalidFieldFromError(errorText) {
+  const text = String(errorText || '');
+  const m1 = text.match(/Invalid field ['"]([^'"]+)['"]/i);
+  if (m1) {
+    const parts = m1[1].split('.');
+    return parts[parts.length - 1];
+  }
+  const m2 = text.match(/Invalid field [a-z0-9_.]+\.([a-z0-9_]+)/i);
+  if (m2) return m2[1];
+  return null;
+}
+
+/**
+ * Computes exact local dates and UTC datetime boundaries for a given IANA timezone
+ * (default America/Bogota, UTC-5) so Odoo datetime queries (which are always stored in UTC)
+ * are 100% accurate to the second.
+ */
+export function computeOdooDateContext(now = new Date(), timeZone = 'America/Bogota') {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+
+  const parts = fmt.formatToParts(now);
+  const get = (t) => parts.find((p) => p.type === t)?.value || '00';
+  const year = Number(get('year'));
+  const month = Number(get('month'));
+  const day = Number(get('day'));
+  const hourStr = get('hour') === '24' ? '00' : get('hour');
+  const localNowStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')} ${hourStr}:${get('minute')}`;
+  const todayDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+  // Determine timezone offset in minutes at `now`
+  const asUtcMs = Date.UTC(year, month - 1, day, Number(hourStr), Number(get('minute')), Number(get('second')));
+  const offsetMinutes = Math.round((asUtcMs - now.getTime()) / 60000); // e.g. -300 for America/Bogota
+
+  function localMidnightToUtcString(y, m1, d, endOfDay = false) {
+    const baseUtc = Date.UTC(y, m1 - 1, d, endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0);
+    const actualUtc = new Date(baseUtc - offsetMinutes * 60000);
+    return actualUtc.toISOString().slice(0, 19).replace('T', ' ');
+  }
+
+  const lastDayThisMonth = new Date(year, month, 0).getDate();
+  const monthStartDate = `${year}-${String(month).padStart(2, '0')}-01`;
+  const monthEndDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDayThisMonth).padStart(2, '0')}`;
+
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevMonthYear = month === 1 ? year - 1 : year;
+  const lastDayPrevMonth = new Date(prevMonthYear, prevMonth, 0).getDate();
+  const prevMonthStartDate = `${prevMonthYear}-${String(prevMonth).padStart(2, '0')}-01`;
+  const prevMonthEndDate = `${prevMonthYear}-${String(prevMonth).padStart(2, '0')}-${String(lastDayPrevMonth).padStart(2, '0')}`;
+
+  const yearStartDate = `${year}-01-01`;
+  const yearEndDate = `${year}-12-31`;
+
+  return {
+    timeZone,
+    localNowStr,
+    todayDate,
+    todayUtcStart: localMidnightToUtcString(year, month, day, false),
+    todayUtcEnd: localMidnightToUtcString(year, month, day, true),
+    monthStartDate,
+    monthEndDate,
+    monthUtcStart: localMidnightToUtcString(year, month, 1, false),
+    monthUtcEnd: localMidnightToUtcString(year, month, lastDayThisMonth, true),
+    prevMonthStartDate,
+    prevMonthEndDate,
+    prevMonthUtcStart: localMidnightToUtcString(prevMonthYear, prevMonth, 1, false),
+    prevMonthUtcEnd: localMidnightToUtcString(prevMonthYear, prevMonth, lastDayPrevMonth, true),
+    yearStartDate,
+    yearEndDate,
+    yearUtcStart: localMidnightToUtcString(year, 1, 1, false),
+    yearUtcEnd: localMidnightToUtcString(year, 12, 31, true),
+  };
+}

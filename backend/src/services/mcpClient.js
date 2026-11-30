@@ -2,10 +2,30 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { config } from '../config.js';
+import {
+  extractInvalidFieldFromError,
+  normalizeOpenAiToolSchema,
+  sanitizeMcpToolArgs,
+} from '../utils/odooGuardrails.js';
 
 /**
- * Connects to a tenant's Odoo MCP server (Streamable HTTP with SSE fallback)
- * and provides OpenAI-compatible tool definitions + tool execution.
+ * 5-minute per-tenant metadata cache storing `enabledModelsMap`, `timeZone`, and `odooContextSummary`
+ * so we never waste LLM iterations or repeated round-trips discovering enabled MCP models.
+ */
+const tenantMcpMetaCache = new Map();
+const META_CACHE_TTL_MS = 5 * 60 * 1000;
+
+export function invalidateTenantMcpCache(tenantId) {
+  for (const key of tenantMcpMetaCache.keys()) {
+    if (key.startsWith(`${tenantId}:`)) {
+      tenantMcpMetaCache.delete(key);
+    }
+  }
+}
+
+/**
+ * Connects to a tenant's Odoo MCP server (Streamable HTTP with SSE fallback),
+ * discovers enabled models & timezone context, and provides guarded, self-healing tool execution.
  */
 export async function createTenantMcpSession(tenant) {
   const endpoint = String(tenant.mcp_endpoint || '').trim();
@@ -13,19 +33,20 @@ export async function createTenantMcpSession(tenant) {
     throw new Error('Este usuario no tiene configurado un endpoint MCP de Odoo.');
   }
 
+  const verNum = parseInt(String(tenant.odoo_version || '18').trim(), 10) || 18;
   const bearerToken = String(tenant.mcp_token || config.defaultMcpBearerToken || '').trim();
   const headers = bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {};
   const url = new URL(endpoint);
 
   const client = new Client(
-    { name: 'sosia-odoo-agent', version: '1.0.0' },
+    { name: 'sosia-odoo-agent', version: '2.0.0' },
     { capabilities: {} }
   );
 
   let connected = false;
   let lastError = null;
 
-  // 1. Try Streamable HTTP transport first (MCP 2025-03-26 standard, also used by n8n MCP Client 1.4)
+  // 1. Try Streamable HTTP transport first
   try {
     const transport = new StreamableHTTPClientTransport(url, {
       requestInit: { headers },
@@ -36,7 +57,7 @@ export async function createTenantMcpSession(tenant) {
     lastError = err;
   }
 
-  // 2. Fallback to legacy SSE transport if StreamableHTTP fails
+  // 2. Fallback to legacy SSE transport
   if (!connected) {
     try {
       const sseTransport = new SSEClientTransport(url, {
@@ -58,32 +79,64 @@ export async function createTenantMcpSession(tenant) {
   );
 
   const mcpTools = toolsResponse?.tools || [];
+  const toolNamesSet = new Set(mcpTools.map((t) => t.name));
+
+  // Fetch or reuse cached MCP metadata (enabled models + Odoo user timezone)
+  const meta = await getOrFetchTenantMeta(client, tenant, endpoint, toolNamesSet);
+
   const openaiTools = mcpTools.map((tool) => ({
     type: 'function',
     function: {
       name: tool.name,
       description: tool.description || `Odoo MCP tool: ${tool.name}`,
-      parameters: normalizeJsonSchema(tool.inputSchema),
+      parameters: normalizeOpenAiToolSchema(tool.inputSchema),
     },
   }));
 
   return {
     tools: openaiTools,
-    async callTool(name, args) {
-      const result = await withTimeout(
-        client.callTool({ name, arguments: args || {} }),
+    meta,
+    async callTool(name, rawArgs) {
+      const sanitizedArgs = sanitizeMcpToolArgs(name, rawArgs, {
+        verNum,
+        enabledModelsMap: meta.enabledModelsMap,
+      });
+
+      // Pre-flight permission & model enablement guard
+      const preflightErr = checkModelAccessPreflight(name, sanitizedArgs, meta.enabledModelsMap);
+      if (preflightErr) {
+        return JSON.stringify(preflightErr);
+      }
+
+      let result = await withTimeout(
+        client.callTool({ name, arguments: sanitizedArgs }),
         config.mcpTimeoutMs,
         `MCP callTool(${name})`
       );
 
-      if (Array.isArray(result?.content)) {
-        const textParts = result.content.map((c) => {
-          if (c.type === 'text') return c.text;
-          return JSON.stringify(c);
-        });
-        return textParts.join('\n');
+      // Self-healing retry: if search_records / get_record failed due to a missing optional field in `fields`,
+      // strip the invalid field and retry automatically (up to 3 times) in the same turn!
+      let retries = 0;
+      while (
+        result?.isError &&
+        retries < 3 &&
+        (name === 'search_records' || name === 'get_record') &&
+        Array.isArray(sanitizedArgs.fields)
+      ) {
+        const errText = extractTextContent(result);
+        const badField = extractInvalidFieldFromError(errText);
+        if (!badField || !sanitizedArgs.fields.includes(badField)) break;
+
+        sanitizedArgs.fields = sanitizedArgs.fields.filter((f) => f !== badField);
+        retries += 1;
+        result = await withTimeout(
+          client.callTool({ name, arguments: sanitizedArgs }),
+          config.mcpTimeoutMs,
+          `MCP retry callTool(${name})`
+        );
       }
-      return JSON.stringify(result ?? {});
+
+      return formatMcpToolResult(name, sanitizedArgs, result, verNum);
     },
     async close() {
       try {
@@ -95,15 +148,168 @@ export async function createTenantMcpSession(tenant) {
   };
 }
 
-function normalizeJsonSchema(schema) {
-  if (!schema || typeof schema !== 'object') {
-    return { type: 'object', properties: {} };
+async function getOrFetchTenantMeta(client, tenant, endpoint, toolNamesSet) {
+  const cacheKey = `${tenant.id || tenant.username}:${endpoint}`;
+  const cached = tenantMcpMetaCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < META_CACHE_TTL_MS) {
+    return cached;
   }
-  return {
-    type: schema.type || 'object',
-    properties: schema.properties || {},
-    ...(Array.isArray(schema.required) ? { required: schema.required } : {}),
+
+  const enabledModelsMap = new Map();
+  let timeZone = config.timezone || 'America/Bogota';
+  let odooContextSummary = '';
+
+  const promises = [];
+
+  if (toolNamesSet.has('list_models')) {
+    promises.push(
+      withTimeout(client.callTool({ name: 'list_models', arguments: {} }), 15000, 'MCP list_models')
+        .then((res) => {
+          const models = res?.structuredContent?.models;
+          if (Array.isArray(models)) {
+            for (const m of models) {
+              if (m?.model) {
+                enabledModelsMap.set(m.model, {
+                  name: m.name || m.model,
+                  operations: m.operations || { read: true },
+                });
+              }
+            }
+          }
+        })
+        .catch(() => {})
+    );
+  }
+
+  if (toolNamesSet.has('get_current_context')) {
+    promises.push(
+      withTimeout(
+        client.callTool({ name: 'get_current_context', arguments: {} }),
+        15000,
+        'MCP get_current_context'
+      )
+        .then((res) => {
+          const txt = extractTextContent(res);
+          const tzMatch = txt.match(/Timezone:\s*([A-Za-z0-9_+-/]+)/i);
+          if (tzMatch && tzMatch[1] && tzMatch[1] !== 'False' && tzMatch[1] !== 'None') {
+            timeZone = tzMatch[1].trim();
+          }
+          const compMatch = txt.match(/Active company:\s*([^\n]+)/i);
+          if (compMatch) {
+            odooContextSummary = `Compañía activa en Odoo: ${compMatch[1].trim()}`;
+          }
+        })
+        .catch(() => {})
+    );
+  }
+
+  if (promises.length > 0) {
+    await Promise.all(promises);
+  }
+
+  const entry = {
+    enabledModelsMap,
+    timeZone,
+    odooContextSummary,
+    fetchedAt: Date.now(),
   };
+  tenantMcpMetaCache.set(cacheKey, entry);
+  return entry;
+}
+
+function checkModelAccessPreflight(toolName, args, enabledModelsMap) {
+  if (!enabledModelsMap || enabledModelsMap.size === 0 || !args?.model) {
+    return null;
+  }
+
+  const requiredOpByTool = {
+    search_records: 'read',
+    get_record: 'read',
+    aggregate_records: 'read',
+    create_record: 'create',
+    update_record: 'write',
+    post_message: 'write',
+    delete_record: 'unlink',
+  };
+
+  const reqOp = requiredOpByTool[toolName];
+  if (!reqOp) return null;
+
+  const modelInfo = enabledModelsMap.get(args.model);
+  if (!modelInfo) {
+    return {
+      error: true,
+      code: 'MODEL_NOT_ENABLED_IN_MCP',
+      model: args.model,
+      message: `El modelo "${args.model}" NO está habilitado en la configuración MCP de este Odoo. Habilita "${args.model}" con permiso [${reqOp}] en Odoo MCP. Modelos actualmente habilitados: ${Array.from(enabledModelsMap.keys()).join(', ')}.`,
+    };
+  }
+
+  if (modelInfo.operations && modelInfo.operations[reqOp] === false) {
+    return {
+      error: true,
+      code: 'OPERATION_NOT_ALLOWED_IN_MCP',
+      model: args.model,
+      required_permission: reqOp,
+      message: `El modelo "${args.model}" está habilitado en MCP pero NO tiene el permiso [${reqOp}] activo. Activa [${reqOp}] para "${args.model}" en la configuración MCP de Odoo.`,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Formats MCP tool output, prioritizing `result.structuredContent` so ALL fields, IDs,
+ * and Odoo <= 16 `read_group` totals are returned accurately as structured JSON.
+ */
+function formatMcpToolResult(toolName, args, result, verNum) {
+  if (result?.isError) {
+    return JSON.stringify({
+      error: true,
+      tool: toolName,
+      model: args?.model || null,
+      message: extractTextContent(result) || 'Error desconocido en herramienta MCP',
+    });
+  }
+
+  if (result?.structuredContent && typeof result.structuredContent === 'object') {
+    const sc = structuredCloneSafe(result.structuredContent);
+
+    // Fix Odoo <= 16 read_group key quirk: Odoo <= 16 stores `amount_total` instead of `amount_total:sum`
+    if (toolName === 'aggregate_records' && verNum <= 16 && Array.isArray(sc.groups) && Array.isArray(sc.aggregates)) {
+      for (const grp of sc.groups) {
+        for (const aggExpr of sc.aggregates) {
+          if (typeof aggExpr === 'string' && aggExpr.includes(':')) {
+            const [baseField] = aggExpr.split(':');
+            if (grp[aggExpr] === undefined && grp[baseField] !== undefined) {
+              grp[aggExpr] = grp[baseField];
+            }
+          }
+        }
+      }
+    }
+
+    return JSON.stringify(sc);
+  }
+
+  return extractTextContent(result);
+}
+
+function extractTextContent(result) {
+  if (Array.isArray(result?.content)) {
+    return result.content
+      .map((c) => (c.type === 'text' ? c.text : JSON.stringify(c)))
+      .join('\n');
+  }
+  return JSON.stringify(result ?? {});
+}
+
+function structuredCloneSafe(obj) {
+  try {
+    return structuredClone(obj);
+  } catch {
+    return JSON.parse(JSON.stringify(obj));
+  }
 }
 
 function withTimeout(promise, ms, label) {

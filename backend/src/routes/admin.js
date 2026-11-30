@@ -6,6 +6,7 @@ import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { calculateNextResetDate, clampCutoffDay, toIsoDate } from '../utils/billing.js';
 import { runMonthlyQuotaResetCheck } from '../services/cronService.js';
 import { parseCsv, parseBool, parseIntSafe } from '../utils/csvParser.js';
+import { invalidateTenantMcpCache } from '../services/mcpClient.js';
 
 const router = Router();
 
@@ -176,6 +177,7 @@ router.post('/tenants/import-csv', async (req, res) => {
             existingRes.rows[0].id,
           ]
         );
+        invalidateTenantMcpCache(existingRes.rows[0].id);
         imported.push({ action: 'updated', tenant: sanitizeTenantRow(rows[0]) });
       } else {
         if (!rawPassword) {
@@ -349,6 +351,7 @@ router.put('/tenants/:id', async (req, res) => {
     if (!rows[0]) {
       return res.status(404).json({ success: false, message: 'Usuario no encontrado.' });
     }
+    invalidateTenantMcpCache(id);
     return res.json({ success: true, tenant: sanitizeTenantRow(rows[0]) });
   } catch (err) {
     if (err.code === '23505') {

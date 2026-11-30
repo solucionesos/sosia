@@ -4,11 +4,16 @@ import { streamChatMessage } from '../lib/api.js';
 import { renderMarkdown } from '../lib/markdown.js';
 
 const QUICK_PROMPTS = [
-  '¿Cuáles son las facturas de venta pendientes de pago este mes?',
-  'Muéstrame las facturas de venta publicadas que aún no han sido enviadas por correo',
-  'Resumen de recibos de caja y comprobantes de egreso de la última semana',
-  'Top 10 productos con mayor stock disponible en inventario interno',
-  'Estado de las órdenes de manufactura activas',
+  '👥 Top clientes activos y resumen de cartera por cobrar',
+  '🧾 Facturación neta del mes actual (facturas vs notas crédito) y pendientes de cobro',
+  '📈 Ventas confirmadas del mes por vendedor y top productos vendidos',
+  '🛒 Órdenes de compra confirmadas y pendientes por recibir o facturar',
+  '📦 Existencias reales en bodega interna (stock.quant) y despachos pendientes',
+  '🏭 Estado de órdenes de fabricación activas y consumo real vs BoM',
+  '🏪 Ventas de Punto de Venta (POS) de hoy desglosadas por medio de pago',
+  '💳 Resumen de recibos de caja y comprobantes de egreso del mes',
+  '📁 Estado de proyectos activos: horas asignadas vs horas ejecutadas',
+  '⏱️ Tareas en progreso e informe de horas trabajadas (timesheets) del mes por empleado',
 ];
 
 function formatTimeNow() {
@@ -192,7 +197,7 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Pregúntale a tu Odoo: ventas, facturas, recibos de caja, egresos, manufactura, inventario..."
+          placeholder="Consulta con precisión: contactos, facturación, ventas, compras, inventarios, fabricación, POS, pagos, proyectos y tareas..."
           autoComplete="off"
           required
         />

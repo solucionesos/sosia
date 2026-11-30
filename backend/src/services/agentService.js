@@ -59,11 +59,24 @@ export async function runOdooAgentTurn({
   const apiKey = config.llmApiKey || 'lm-studio'; // LM Studio / local providers accept any non-empty key
 
   const openai = new OpenAI({ apiKey, baseURL });
-  const systemPrompt = buildOdooSystemPrompt(tenant);
 
   emit(onEvent, 'status', { message: `Conectando con el servidor MCP de ${tenant.company_name}...` });
 
   const mcpSession = await createTenantMcpSession(tenant);
+
+  // Build version-aware & module-aware system prompt enriched with live MCP metadata
+  const priorHistory = getSessionHistory(memKey, sessionId);
+  const recentTextContext = [
+    ...priorHistory.filter((m) => m.role === 'user').slice(-3).map((m) => m.content),
+    userMessage,
+  ].join(' ');
+
+  const systemPrompt = buildOdooSystemPrompt(tenant, new Date(), {
+    enabledModelsMap: mcpSession.meta?.enabledModelsMap || null,
+    timeZone: mcpSession.meta?.timeZone || config.timezone,
+    odooContextSummary: mcpSession.meta?.odooContextSummary || '',
+    userMessage: recentTextContext,
+  });
 
   let promptTokens = 0;
   let completionTokens = 0;
@@ -73,7 +86,6 @@ export async function runOdooAgentTurn({
   let finalReply = '';
 
   try {
-    const priorHistory = getSessionHistory(memKey, sessionId);
     const workingMessages = [
       { role: 'system', content: systemPrompt },
       ...priorHistory,

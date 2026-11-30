@@ -1,0 +1,198 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeOdooDateContext,
+  extractInvalidFieldFromError,
+  normalizeDomainForVersion,
+  normalizeOpenAiToolSchema,
+  parseOdooDomain,
+  sanitizeMcpToolArgs,
+} from '../src/utils/odooGuardrails.js';
+import { ODOO_MODULES, selectRelevantModules } from '../src/utils/odooSchemas.js';
+
+describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
+  it('flattens union JSON schemas for OpenAI/LM Studio compatibility', () => {
+    const raw = {
+      type: 'object',
+      properties: {
+        domain: { type: ['array', 'string', 'null'] },
+        limit: { type: ['integer', 'null'] },
+        fields: { type: ['array', 'null'], items: { type: 'string' } },
+      },
+    };
+    const clean = normalizeOpenAiToolSchema(raw);
+    assert.equal(clean.properties.domain.type, 'array');
+    assert.equal(clean.properties.limit.type, 'integer');
+    assert.equal(clean.properties.fields.type, 'array');
+  });
+
+  it('parses Python-style tuple domains with True/False/None into valid JSON arrays', () => {
+    const py = "[('move_type', '=', 'out_invoice'), ('state', '=', 'posted'), ('is_move_sent', '=', False)]";
+    const parsed = parseOdooDomain(py);
+    assert.deepEqual(parsed, [
+      ['move_type', '=', 'out_invoice'],
+      ['state', '=', 'posted'],
+      ['is_move_sent', '=', false],
+    ]);
+  });
+
+  it('auto-translates account.move.line invoice line & receivable filters between Odoo 15 and 18', () => {
+    const v15Domain = normalizeDomainForVersion(
+      'account.move.line',
+      [
+        ['display_type', '=', 'product'],
+        ['account_type', 'in', ['asset_receivable', 'liability_payable']],
+      ],
+      15
+    );
+    assert.deepEqual(v15Domain, [
+      ['exclude_from_invoice_tab', '=', false],
+      ['display_type', '=', false],
+      ['move_id.move_type', 'in', ['out_invoice', 'out_refund', 'in_invoice', 'in_refund']],
+      ['account_id.internal_type', 'in', ['receivable', 'payable']],
+    ]);
+
+    const v18Domain = normalizeDomainForVersion(
+      'account.move.line',
+      [
+        ['exclude_from_invoice_tab', '=', false],
+        ['account_id.internal_type', 'in', ['receivable', 'payable']],
+      ],
+      18
+    );
+    assert.deepEqual(v18Domain, [
+      ['display_type', '=', 'product'],
+      ['account_type', 'in', ['asset_receivable', 'liability_payable']],
+    ]);
+  });
+
+  it('auto-translates account.payment ref/memo and posted/paid states between Odoo 15 and 18', () => {
+    const v18Args = sanitizeMcpToolArgs(
+      'search_records',
+      {
+        model: 'account.payment',
+        domain: [['state', '=', 'posted'], ['ref', 'ilike', 'FAC']],
+        fields: ['name', 'amount', 'ref', 'state'],
+      },
+      { verNum: 18 }
+    );
+    assert.deepEqual(v18Args.domain, [
+      ['state', 'in', ['in_process', 'paid']],
+      ['memo', 'ilike', 'FAC'],
+    ]);
+    assert.ok(v18Args.fields.includes('memo'));
+    assert.ok(v18Args.fields.includes('id'));
+
+    const v15Args = sanitizeMcpToolArgs(
+      'search_records',
+      {
+        model: 'account.payment',
+        domain: [['state', '=', 'paid'], ['memo', 'ilike', 'RC']],
+        fields: ['name', 'amount', 'memo'],
+      },
+      { verNum: 15 }
+    );
+    assert.deepEqual(v15Args.domain, [
+      ['state', '=', 'posted'],
+      ['ref', 'ilike', 'RC'],
+    ]);
+    assert.ok(v15Args.fields.includes('ref'));
+  });
+
+  it('auto-translates MRP, Stock, Lots, and Project/Task fields across versions', () => {
+    // Odoo 15 lot model + stock.move quantity_done + mrp date_planned_start + project.task user_ids
+    const lotArgsV15 = sanitizeMcpToolArgs('search_records', { model: 'stock.lot' }, { verNum: 15 });
+    assert.equal(lotArgsV15.model, 'stock.production.lot');
+
+    const mrpV16 = sanitizeMcpToolArgs(
+      'search_records',
+      { model: 'mrp.production', fields: ['name', 'date_start', 'date_finished'] },
+      { verNum: 16 }
+    );
+    assert.deepEqual(mrpV16.fields, ['id', 'name', 'date_planned_start', 'date_planned_finished']);
+
+    const taskV18 = sanitizeMcpToolArgs(
+      'search_records',
+      {
+        model: 'project.task',
+        domain: [['user_id.name', 'ilike', 'Carlos'], ['is_closed', '=', false]],
+        fields: ['name', 'user_id', 'planned_hours'],
+      },
+      { verNum: 18 }
+    );
+    assert.deepEqual(taskV18.domain, [
+      ['user_ids.name', 'ilike', 'Carlos'],
+      ['state', 'not in', ['1_done', '1_canceled']],
+    ]);
+    assert.deepEqual(taskV18.fields, ['id', 'name', 'user_ids', 'allocated_hours']);
+  });
+
+  it('strips stock-only fields from product.product when tenant has no stock models enabled', () => {
+    const enabledNoStock = new Map([
+      ['product.product', { operations: { read: true } }],
+      ['sale.order', { operations: { read: true } }],
+    ]);
+
+    const args = sanitizeMcpToolArgs(
+      'search_records',
+      {
+        model: 'product.product',
+        domain: [['detailed_type', '=', 'product']],
+        fields: ['name', 'list_price', 'qty_available', 'is_storable'],
+      },
+      { verNum: 18, enabledModelsMap: enabledNoStock }
+    );
+
+    assert.deepEqual(args.domain, [['type', '=', 'consu']]);
+    assert.deepEqual(args.fields, ['id', 'name', 'list_price']);
+  });
+
+  it('guards empty groupby=[] in aggregate_records and extracts invalid fields from errors', () => {
+    const agg = sanitizeMcpToolArgs(
+      'aggregate_records',
+      { model: 'sale.order', groupby: [], aggregates: ['amount_total:sum'] },
+      { verNum: 18 }
+    );
+    assert.deepEqual(agg.groupby, ['company_id']);
+
+    assert.equal(
+      extractInvalidFieldFromError("ValueError: Invalid field 'qty_available' on model 'product.product'"),
+      'qty_available'
+    );
+  });
+
+  it('calculates exact UTC boundaries for America/Bogota (UTC-5)', () => {
+    const sampleUtc = new Date('2026-11-30T18:00:00Z'); // 2026-11-30 13:00 Bogota
+    const ctx = computeOdooDateContext(sampleUtc, 'America/Bogota');
+    assert.equal(ctx.todayDate, '2026-11-30');
+    assert.equal(ctx.todayUtcStart, '2026-11-30 05:00:00');
+    assert.equal(ctx.todayUtcEnd, '2026-12-01 04:59:59');
+    assert.equal(ctx.monthStartDate, '2026-11-01');
+    assert.equal(ctx.monthEndDate, '2026-11-30');
+    assert.equal(ctx.monthUtcStart, '2026-11-01 05:00:00');
+    assert.equal(ctx.monthUtcEnd, '2026-12-01 04:59:59');
+  });
+
+  it('registers all 10 required Odoo modules and selects relevant ones accurately', () => {
+    assert.equal(ODOO_MODULES.length, 10);
+    const ids = ODOO_MODULES.map((m) => m.id);
+    assert.deepEqual(ids, [
+      'contacts',
+      'invoicing',
+      'sales',
+      'purchases',
+      'inventory',
+      'mrp',
+      'pos',
+      'payments',
+      'projects',
+      'tasks_timesheets',
+    ]);
+
+    const enabled = new Map([['sale.order', { operations: { read: true } }]]);
+    const selected = selectRelevantModules(enabled, '¿Cuánto vendimos hoy en el punto de venta POS?');
+    const selIds = selected.map((m) => m.id);
+    assert.ok(selIds.includes('sales'));
+    assert.ok(selIds.includes('pos'));
+  });
+});
