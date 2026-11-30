@@ -43,9 +43,16 @@ function saveSessionHistory(username, sessionId, messages) {
  * Executes a single user turn through the OpenAI-compatible LLM + Odoo MCP tools.
  * Supports OpenAI, LM Studio, Ollama, OpenRouter, etc.
  */
-export async function runOdooAgentTurn({ tenant, sessionId, userMessage, onEvent }) {
+export async function runOdooAgentTurn({
+  tenant,
+  memoryNamespace,
+  sessionId,
+  userMessage,
+  onEvent,
+}) {
   const startedAt = Date.now();
   const executionId = `exec_${crypto.randomUUID().slice(0, 12)}`;
+  const memKey = memoryNamespace || tenant.username;
 
   const model = (tenant.llm_model && tenant.llm_model.trim()) || config.llmDefaultModel;
   const baseURL = (tenant.llm_base_url && tenant.llm_base_url.trim()) || config.llmBaseUrl;
@@ -54,7 +61,7 @@ export async function runOdooAgentTurn({ tenant, sessionId, userMessage, onEvent
   const openai = new OpenAI({ apiKey, baseURL });
   const systemPrompt = buildOdooSystemPrompt(tenant);
 
-  emit(onEvent, 'status', { message: 'Conectando con el servidor MCP de Odoo...' });
+  emit(onEvent, 'status', { message: `Conectando con el servidor MCP de ${tenant.company_name}...` });
 
   const mcpSession = await createTenantMcpSession(tenant);
 
@@ -66,7 +73,7 @@ export async function runOdooAgentTurn({ tenant, sessionId, userMessage, onEvent
   let finalReply = '';
 
   try {
-    const priorHistory = getSessionHistory(tenant.username, sessionId);
+    const priorHistory = getSessionHistory(memKey, sessionId);
     const workingMessages = [
       { role: 'system', content: systemPrompt },
       ...priorHistory,
@@ -169,7 +176,7 @@ export async function runOdooAgentTurn({ tenant, sessionId, userMessage, onEvent
       { role: 'user', content: userMessage },
       { role: 'assistant', content: finalReply },
     ];
-    saveSessionHistory(tenant.username, sessionId, updatedHistory);
+    saveSessionHistory(memKey, sessionId, updatedHistory);
 
     return {
       executionId,

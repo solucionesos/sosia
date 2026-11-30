@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, RefreshCw, RotateCcw, Trash2, Edit3 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Plus, RefreshCw, RotateCcw, Trash2, Edit3, Upload } from 'lucide-react';
 import {
   adminCreateTenant,
   adminDeleteTenant,
   adminFetchAuditLogs,
   adminFetchStats,
+  adminImportTenantsCsv,
   adminListTenants,
   adminResetTenantQuota,
   adminUpdateTenant,
@@ -41,6 +42,28 @@ export function AdminPanel({ token }) {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [importMsg, setImportMsg] = useState('');
+  const csvInputRef = useRef(null);
+
+  async function handleCsvFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setImportMsg('');
+    try {
+      const text = await file.text();
+      const res = await adminImportTenantsCsv(token, text);
+      setImportMsg(
+        `✅ Importados ${res.importedCount} tenant(s)` +
+          (res.errors?.length ? ` (${res.errors.length} advertencia(s))` : '')
+      );
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      e.target.value = '';
+    }
+  }
 
   async function loadAll() {
     setLoading(true);
@@ -189,7 +212,22 @@ export function AdminPanel({ token }) {
           </button>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            style={{ display: 'none' }}
+            onChange={handleCsvFileChange}
+          />
+          <button
+            type="button"
+            className="btn-action"
+            onClick={() => csvInputRef.current?.click()}
+            disabled={loading}
+          >
+            <Upload size={14} /> Importar CSV
+          </button>
           <button type="button" className="btn-action" onClick={loadAll} disabled={loading}>
             <RefreshCw size={14} /> Actualizar
           </button>
@@ -199,6 +237,20 @@ export function AdminPanel({ token }) {
         </div>
       </div>
 
+      {importMsg && (
+        <div
+          style={{
+            padding: '0.65rem 1rem',
+            borderRadius: 8,
+            background: 'rgba(16, 185, 129, 0.16)',
+            border: '1px solid rgba(16, 185, 129, 0.4)',
+            color: '#a7f3d0',
+            fontSize: '0.82rem',
+          }}
+        >
+          {importMsg}
+        </div>
+      )}
       {error && <div className="error-msg">{error}</div>}
 
       {tab === 'tenants' ? (

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isQuotaExceeded } from '../utils/billing.js';
 import { runOdooAgentTurn, clearEphemeralSession } from '../services/agentService.js';
@@ -10,21 +11,47 @@ const router = Router();
 const chatRequestSchema = z.object({
   sessionId: z.string().trim().min(1).max(120),
   message: z.string().trim().min(1).max(8000),
+  targetTenantId: z.coerce.number().int().positive().optional(),
 });
 
-function validateTenantCanChat(tenant) {
-  if (!tenant.mcp_endpoint || tenant.mcp_endpoint.trim() === '') {
+/**
+ * Resolves the effective Odoo tenant for a chat turn.
+ * Admins may pass targetTenantId to query any configured tenant's Odoo MCP instance.
+ */
+async function resolveTargetTenant(actingTenant, targetTenantId) {
+  if (actingTenant.role === 'admin' && targetTenantId && targetTenantId !== actingTenant.id) {
+    const { rows } = await pool.query('SELECT * FROM tenants WHERE id = $1 LIMIT 1', [
+      targetTenantId,
+    ]);
+    if (!rows[0]) {
+      return {
+        error: {
+          status: 404,
+          message: '⚠️ El tenant seleccionado no existe.',
+        },
+      };
+    }
+    return { targetTenant: rows[0] };
+  }
+  return { targetTenant: actingTenant };
+}
+
+function validateTenantCanChat(actingTenant, targetTenant) {
+  if (!targetTenant.mcp_endpoint || targetTenant.mcp_endpoint.trim() === '') {
     return {
       ok: false,
       status: 400,
       message:
-        '⚠️ Tu cuenta aún no tiene un servidor MCP de Odoo configurado. Contacta al administrador o a Soporte de Soluciones Open Source (+57 305 316 2229).',
+        actingTenant.role === 'admin'
+          ? '⚠️ Selecciona un tenant con endpoint MCP configurado en el selector superior (o configúralo en el panel Admin).'
+          : '⚠️ Tu cuenta aún no tiene un servidor MCP de Odoo configurado. Contacta al administrador o a Soporte de Soluciones Open Source (+57 305 316 2229).',
     };
   }
 
-  if (isQuotaExceeded(tenant.total_tokens, tenant.token_limit)) {
-    const used = Number(tenant.total_tokens).toLocaleString('es-CO');
-    const limit = Number(tenant.token_limit).toLocaleString('es-CO');
+  // Always check the acting user's own quota (admin is typically unlimited = 0)
+  if (isQuotaExceeded(actingTenant.total_tokens, actingTenant.token_limit)) {
+    const used = Number(actingTenant.total_tokens).toLocaleString('es-CO');
+    const limit = Number(actingTenant.token_limit).toLocaleString('es-CO');
     return {
       ok: false,
       status: 429,
@@ -34,6 +61,50 @@ function validateTenantCanChat(tenant) {
 
   return { ok: true };
 }
+
+/**
+ * Lists Odoo tenants available for chatting.
+ * Admins receive all tenants with an MCP endpoint configured; regular users receive only their own.
+ */
+router.get('/tenants', requireAuth, async (req, res) => {
+  try {
+    if (req.tenant.role === 'admin') {
+      const { rows } = await pool.query(
+        `SELECT id, username, company_name, odoo_url, odoo_version, active, mcp_endpoint
+         FROM tenants
+         WHERE mcp_endpoint IS NOT NULL AND TRIM(mcp_endpoint) <> ''
+         ORDER BY company_name ASC, username ASC`
+      );
+      return res.json({
+        success: true,
+        tenants: rows.map((r) => ({
+          id: r.id,
+          username: r.username,
+          company_name: r.company_name,
+          odoo_url: r.odoo_url,
+          odoo_version: r.odoo_version || '18',
+          active: r.active,
+        })),
+      });
+    }
+
+    return res.json({
+      success: true,
+      tenants: [
+        {
+          id: req.tenant.id,
+          username: req.tenant.username,
+          company_name: req.tenant.company_name,
+          odoo_url: req.tenant.odoo_url,
+          odoo_version: req.tenant.odoo_version || '18',
+          active: req.tenant.active,
+        },
+      ],
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 /**
  * Standard JSON endpoint (returns response + exact token stats in a single request).
@@ -47,7 +118,18 @@ router.post('/', requireAuth, async (req, res) => {
     });
   }
 
-  const check = validateTenantCanChat(req.tenant);
+  const { sessionId, message, targetTenantId } = parsed.data;
+  const resolved = await resolveTargetTenant(req.tenant, targetTenantId);
+  if (resolved.error) {
+    return res.status(resolved.error.status).json({
+      success: false,
+      output: resolved.error.message,
+      message: resolved.error.message,
+    });
+  }
+
+  const targetTenant = resolved.targetTenant;
+  const check = validateTenantCanChat(req.tenant, targetTenant);
   if (!check.ok) {
     return res.status(check.status).json({
       success: false,
@@ -56,17 +138,22 @@ router.post('/', requireAuth, async (req, res) => {
     });
   }
 
-  const { sessionId, message } = parsed.data;
-
   try {
+    const memoryNamespace =
+      targetTenant.id === req.tenant.id
+        ? req.tenant.username
+        : `${req.tenant.username}__as__${targetTenant.username}`;
+
     const agentResult = await runOdooAgentTurn({
-      tenant: req.tenant,
+      tenant: targetTenant,
+      memoryNamespace,
       sessionId,
       userMessage: message,
     });
 
     const tokenStats = await recordTokenUsage({
       tenant: req.tenant,
+      auditCompanyName: targetTenant.company_name,
       sessionId,
       executionId: agentResult.executionId,
       userMessage: message,
@@ -83,13 +170,14 @@ router.post('/', requireAuth, async (req, res) => {
       success: true,
       output: agentResult.output,
       executionId: agentResult.executionId,
-      company_name: req.tenant.company_name,
+      company_name: targetTenant.company_name,
+      target_username: targetTenant.username,
       username: req.tenant.username,
       duration_ms: agentResult.durationMs,
       usage: tokenStats,
     });
   } catch (err) {
-    console.error(`[Chat] Error for ${req.tenant.username}:`, err.message);
+    console.error(`[Chat] Error for ${req.tenant.username} -> ${targetTenant.username}:`, err.message);
     return res.status(502).json({
       success: false,
       output: `❌ Error al consultar tu sistema Odoo: ${err.message}`,
@@ -110,7 +198,18 @@ router.post('/stream', requireAuth, async (req, res) => {
     });
   }
 
-  const check = validateTenantCanChat(req.tenant);
+  const { sessionId, message, targetTenantId } = parsed.data;
+  const resolved = await resolveTargetTenant(req.tenant, targetTenantId);
+  if (resolved.error) {
+    return res.status(resolved.error.status).json({
+      success: false,
+      output: resolved.error.message,
+      message: resolved.error.message,
+    });
+  }
+
+  const targetTenant = resolved.targetTenant;
+  const check = validateTenantCanChat(req.tenant, targetTenant);
   if (!check.ok) {
     return res.status(check.status).json({
       success: false,
@@ -130,11 +229,15 @@ router.post('/stream', requireAuth, async (req, res) => {
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
 
-  const { sessionId, message } = parsed.data;
-
   try {
+    const memoryNamespace =
+      targetTenant.id === req.tenant.id
+        ? req.tenant.username
+        : `${req.tenant.username}__as__${targetTenant.username}`;
+
     const agentResult = await runOdooAgentTurn({
-      tenant: req.tenant,
+      tenant: targetTenant,
+      memoryNamespace,
       sessionId,
       userMessage: message,
       onEvent: (type, payload) => sendEvent(type, payload),
@@ -142,6 +245,7 @@ router.post('/stream', requireAuth, async (req, res) => {
 
     const tokenStats = await recordTokenUsage({
       tenant: req.tenant,
+      auditCompanyName: targetTenant.company_name,
       sessionId,
       executionId: agentResult.executionId,
       userMessage: message,
@@ -158,11 +262,13 @@ router.post('/stream', requireAuth, async (req, res) => {
       success: true,
       output: agentResult.output,
       executionId: agentResult.executionId,
+      company_name: targetTenant.company_name,
+      target_username: targetTenant.username,
       duration_ms: agentResult.durationMs,
       usage: tokenStats,
     });
   } catch (err) {
-    console.error(`[ChatStream] Error for ${req.tenant.username}:`, err.message);
+    console.error(`[ChatStream] Error for ${req.tenant.username} -> ${targetTenant.username}:`, err.message);
     sendEvent('error', {
       success: false,
       message: `❌ Error al consultar tu sistema Odoo: ${err.message}`,

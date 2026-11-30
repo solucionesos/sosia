@@ -9,6 +9,7 @@ import { pool } from '../db/pool.js';
  */
 export async function recordTokenUsage({
   tenant,
+  auditCompanyName,
   sessionId,
   executionId,
   userMessage,
@@ -32,7 +33,7 @@ export async function recordTokenUsage({
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         tenant.username,
-        tenant.company_name,
+        auditCompanyName || tenant.company_name,
         sessionId,
         executionId,
         String(userMessage || '').slice(0, 500),

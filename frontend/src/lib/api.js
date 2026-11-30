@@ -29,17 +29,35 @@ export async function logoutRequest(token, sessionId) {
   }).catch(() => {});
 }
 
+export async function fetchChatTenants(token) {
+  const res = await fetch(`${API_BASE}/chat/tenants`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJson(res);
+}
+
 /**
  * Sends a chat message to the SSE streaming endpoint and dispatches live status/tool events.
  */
-export async function streamChatMessage({ token, sessionId, message, onStatus, onToolCall }) {
+export async function streamChatMessage({
+  token,
+  sessionId,
+  message,
+  targetTenantId,
+  onStatus,
+  onToolCall,
+}) {
   const res = await fetch(`${API_BASE}/chat/stream`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ sessionId, message }),
+    body: JSON.stringify({
+      sessionId,
+      message,
+      ...(targetTenantId ? { targetTenantId } : {}),
+    }),
   });
 
   if (!res.ok) {
@@ -160,6 +178,18 @@ export async function adminResetTenantQuota(token, id) {
 export async function adminFetchAuditLogs(token, limit = 100) {
   const res = await fetch(`${API_BASE}/admin/audit-logs?limit=${limit}`, {
     headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJson(res);
+}
+
+export async function adminImportTenantsCsv(token, csv) {
+  const res = await fetch(`${API_BASE}/admin/tenants/import-csv`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ csv }),
   });
   return parseJson(res);
 }

@@ -5,6 +5,7 @@ import { pool } from '../db/pool.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { calculateNextResetDate, clampCutoffDay, toIsoDate } from '../utils/billing.js';
 import { runMonthlyQuotaResetCheck } from '../services/cronService.js';
+import { parseCsv, parseBool, parseIntSafe } from '../utils/csvParser.js';
 
 const router = Router();
 
@@ -70,6 +71,164 @@ router.get('/tenants', async (_req, res) => {
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
+});
+
+router.post('/tenants/import-csv', async (req, res) => {
+  const csvText = String(req.body?.csv || '');
+  if (!csvText.trim()) {
+    return res.status(400).json({ success: false, message: 'Contenido CSV vacío.' });
+  }
+
+  const parsedRows = parseCsv(csvText);
+  if (parsedRows.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'No se encontraron filas válidas en el CSV.',
+    });
+  }
+
+  const imported = [];
+  const errors = [];
+
+  for (let i = 0; i < parsedRows.length; i++) {
+    const r = parsedRows[i];
+    const username = String(r.username || '').trim();
+    const companyName = String(r.company_name || '').trim();
+    if (!username || !companyName) {
+      errors.push(`Fila ${i + 2}: username y company_name son obligatorios.`);
+      continue;
+    }
+
+    const rawPassword = String(r.password || '').trim();
+    const odooUrl = String(r.odoo_url || '').trim();
+    const odooVersion = String(r.odoo_version || '18').trim() || '18';
+    const mcpEndpoint = String(r.mcp_endpoint || '').trim();
+    const mcpToken = String(r.mcp_bearer_token || r.mcp_token || '').trim();
+    const llmModel = String(r.llm_model || '').trim();
+    const llmBaseUrl = String(r.llm_base_url || '').trim();
+    const customPrompt = String(r.custom_prompt || '');
+    const customInstructions = String(r.custom_instructions || '');
+    const active = parseBool(r.active, true);
+    const sharedPool = parseBool(r.shared_pool, true);
+    const billingCutoffDay = clampCutoffDay(r.billing_cutoff_day || 1);
+    const lastResetDate = String(r.last_reset_date || '').trim();
+    const tokenLimit = Math.max(0, parseIntSafe(r.token_limit, 0));
+    const promptTokens = Math.max(0, parseIntSafe(r.prompt_tokens, 0));
+    const completionTokens = Math.max(0, parseIntSafe(r.completion_tokens, 0));
+    const totalTokens = Math.max(0, parseIntSafe(r.total_tokens, promptTokens + completionTokens));
+    const userTokens = Math.max(0, parseIntSafe(r.user_tokens, totalTokens));
+    const role = String(r.role || '').trim() === 'admin' ? 'admin' : 'user';
+
+    try {
+      const existingRes = await pool.query('SELECT id, password_hash FROM tenants WHERE username = $1', [
+        username,
+      ]);
+
+      if (existingRes.rows[0]) {
+        const passwordHash = rawPassword
+          ? await bcrypt.hash(rawPassword, 12)
+          : existingRes.rows[0].password_hash;
+
+        const { rows } = await pool.query(
+          `UPDATE tenants SET
+            password_hash = $1,
+            company_name = $2,
+            odoo_url = $3,
+            odoo_version = $4,
+            mcp_endpoint = $5,
+            mcp_token = CASE WHEN $6 <> '' THEN $6 ELSE mcp_token END,
+            llm_model = $7,
+            llm_base_url = $8,
+            custom_prompt = $9,
+            custom_instructions = $10,
+            active = $11,
+            shared_pool = $12,
+            billing_cutoff_day = $13,
+            last_reset_date = $14,
+            token_limit = $15,
+            prompt_tokens = $16,
+            completion_tokens = $17,
+            total_tokens = $18,
+            user_tokens = $19,
+            updated_at = NOW()
+          WHERE id = $20
+          RETURNING *`,
+          [
+            passwordHash,
+            companyName,
+            odooUrl,
+            odooVersion,
+            mcpEndpoint,
+            mcpToken,
+            llmModel,
+            llmBaseUrl,
+            customPrompt,
+            customInstructions,
+            active,
+            sharedPool,
+            billingCutoffDay,
+            lastResetDate,
+            tokenLimit,
+            promptTokens,
+            completionTokens,
+            totalTokens,
+            userTokens,
+            existingRes.rows[0].id,
+          ]
+        );
+        imported.push({ action: 'updated', tenant: sanitizeTenantRow(rows[0]) });
+      } else {
+        if (!rawPassword) {
+          errors.push(`Fila ${i + 2} (${username}): contraseña requerida para usuario nuevo.`);
+          continue;
+        }
+        const passwordHash = await bcrypt.hash(rawPassword, 12);
+        const { rows } = await pool.query(
+          `INSERT INTO tenants (
+            username, password_hash, role, company_name, odoo_url, odoo_version,
+            mcp_endpoint, mcp_token, llm_model, llm_base_url, custom_prompt,
+            custom_instructions, active, shared_pool, billing_cutoff_day,
+            last_reset_date, token_limit, prompt_tokens, completion_tokens,
+            total_tokens, user_tokens
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+          RETURNING *`,
+          [
+            username,
+            passwordHash,
+            role,
+            companyName,
+            odooUrl,
+            odooVersion,
+            mcpEndpoint,
+            mcpToken,
+            llmModel,
+            llmBaseUrl,
+            customPrompt,
+            customInstructions,
+            active,
+            sharedPool,
+            billingCutoffDay,
+            lastResetDate,
+            tokenLimit,
+            promptTokens,
+            completionTokens,
+            totalTokens,
+            userTokens,
+          ]
+        );
+        imported.push({ action: 'created', tenant: sanitizeTenantRow(rows[0]) });
+      }
+    } catch (err) {
+      errors.push(`Fila ${i + 2} (${username}): ${err.message}`);
+    }
+  }
+
+  return res.json({
+    success: true,
+    importedCount: imported.length,
+    imported,
+    errors,
+  });
 });
 
 router.post('/tenants', async (req, res) => {

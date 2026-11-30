@@ -19,7 +19,7 @@ function formatTimeNow() {
   });
 }
 
-export function ChatPage({ session, messages, setMessages, onUsageUpdate }) {
+export function ChatPage({ session, activeTenant, messages, setMessages, onUsageUpdate }) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
@@ -64,6 +64,7 @@ export function ChatPage({ session, messages, setMessages, onUsageUpdate }) {
         token: session.token,
         sessionId: session.sessionId,
         message: clean,
+        targetTenantId: activeTenant?.id,
         onStatus: (statusMsg) => {
           setMessages((prev) =>
             prev.map((m) => (m.id === botId ? { ...m, statusText: statusMsg } : m))
