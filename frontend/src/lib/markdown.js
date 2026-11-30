@@ -22,7 +22,7 @@ export function renderMarkdown(md) {
 
   function flushTable() {
     if (!inTable || tableRows.length === 0) return;
-    let t = '<table>';
+    let t = '<div class="table-scroll"><table>';
     tableRows.forEach((r, idx) => {
       const cells = r
         .split('|')
@@ -35,7 +35,7 @@ export function renderMarkdown(md) {
         cells.map((c) => `<${tag}>${formatInline(c)}</${tag}>`).join('') +
         '</tr>';
     });
-    t += '</table>';
+    t += '</table></div>';
     html += t;
     inTable = false;
     tableRows = [];

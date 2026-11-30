@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileText, FileDown, LogOut, Shield, MessageSquare, Zap, Building2 } from 'lucide-react';
+import { FileText, FileDown, LogOut, Shield, MessageSquare, Zap, Building2, Smartphone } from 'lucide-react';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { ChatPage } from './pages/ChatPage.jsx';
 import { AdminPanel } from './pages/AdminPanel.jsx';
@@ -35,6 +35,52 @@ export default function App() {
   const [activeView, setActiveView] = useState('chat'); // 'chat' | 'admin'
   const [termsOpen, setTermsOpen] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    const standalone =
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      window.navigator.standalone === true;
+    setIsInstalled(Boolean(standalone));
+
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const handleAppInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  async function handleInstallApp() {
+    if (installPrompt) {
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice?.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+      return;
+    }
+    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+    if (isIos) {
+      window.alert(
+        'Para instalar SoSIA en iPhone/iPad: toca el botón Compartir (cuadro con flecha arriba) en Safari y selecciona "Agregar a pantalla de inicio".'
+      );
+    } else {
+      window.alert(
+        'Para instalar SoSIA: abre el menú del navegador (⋮) y selecciona "Instalar aplicación" o "Agregar a pantalla de inicio".'
+      );
+    }
+  }
 
   const loadSelectableTenants = useCallback(async (sess, currentSelectedId = null) => {
     if (!sess || sess.role !== 'admin') return;
@@ -292,6 +338,17 @@ export default function App() {
               >
                 <FileDown size={14} /> PDF
               </button>
+
+              {!isInstalled && (
+                <button
+                  type="button"
+                  className="btn-action"
+                  onClick={handleInstallApp}
+                  title="Instalar SoSIA como aplicación en tu celular o PC"
+                >
+                  <Smartphone size={14} /> Instalar App
+                </button>
+              )}
 
               <a className="btn-upgrade" href={waLink} target="_blank" rel="noreferrer">
                 <Zap size={14} /> Recargar / Plan
