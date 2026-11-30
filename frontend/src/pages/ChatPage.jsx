@@ -2,19 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Check, Send } from 'lucide-react';
 import { streamChatMessage } from '../lib/api.js';
 import { RichMessageRenderer } from '../components/RichMessageRenderer.jsx';
-
-const QUICK_PROMPTS = [
-  '📊 Gráfica de barras de horas invertidas por empleado este mes',
-  '🗺️ Mapa de clientes y ventas por ciudad',
-  '📈 Gráfica de facturación mensual neta del año actual',
-  '👥 Top clientes activos y resumen de cartera por cobrar',
-  '🧾 Facturación neta del mes actual (facturas vs notas crédito) y pendientes de cobro',
-  '📦 Existencias reales en bodega interna (stock.quant) y despachos pendientes',
-  '🏭 Estado de órdenes de fabricación activas y consumo real vs BoM',
-  '🏪 Ventas de Punto de Venta (POS) de hoy desglosadas por medio de pago',
-  '💳 Resumen de recibos de caja y comprobantes de egreso del mes',
-  '⏱️ Tareas en progreso e informe de horas trabajadas (timesheets) del mes por empleado',
-];
+import { KpiMenu } from '../components/KpiMenu.jsx';
 
 function formatTimeNow() {
   return new Date().toLocaleTimeString('es-CO', {
@@ -138,20 +126,6 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
 
   return (
     <>
-      <div className="quick-prompts">
-        {QUICK_PROMPTS.map((q) => (
-          <button
-            key={q}
-            type="button"
-            className="prompt-chip"
-            disabled={sending}
-            onClick={() => sendMessage(q)}
-          >
-            {q}
-          </button>
-        ))}
-      </div>
-
       <div className="messages-container">
         {messages.map((msg) => (
           <div key={msg.id} className={`msg ${msg.role}`}>
@@ -192,6 +166,7 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
       </div>
 
       <form className="input-bar" onSubmit={handleSubmit}>
+        <KpiMenu disabled={sending} onSelectPrompt={sendMessage} />
         <input
           ref={inputRef}
           type="text"
