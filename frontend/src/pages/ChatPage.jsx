@@ -1,18 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Check, Send } from 'lucide-react';
 import { streamChatMessage } from '../lib/api.js';
-import { renderMarkdown } from '../lib/markdown.js';
+import { RichMessageRenderer } from '../components/RichMessageRenderer.jsx';
 
 const QUICK_PROMPTS = [
+  '📊 Gráfica de barras de horas invertidas por empleado este mes',
+  '🗺️ Mapa de clientes y ventas por ciudad',
+  '📈 Gráfica de facturación mensual neta del año actual',
   '👥 Top clientes activos y resumen de cartera por cobrar',
   '🧾 Facturación neta del mes actual (facturas vs notas crédito) y pendientes de cobro',
-  '📈 Ventas confirmadas del mes por vendedor y top productos vendidos',
-  '🛒 Órdenes de compra confirmadas y pendientes por recibir o facturar',
   '📦 Existencias reales en bodega interna (stock.quant) y despachos pendientes',
   '🏭 Estado de órdenes de fabricación activas y consumo real vs BoM',
   '🏪 Ventas de Punto de Venta (POS) de hoy desglosadas por medio de pago',
   '💳 Resumen de recibos de caja y comprobantes de egreso del mes',
-  '📁 Estado de proyectos activos: horas asignadas vs horas ejecutadas',
   '⏱️ Tareas en progreso e informe de horas trabajadas (timesheets) del mes por empleado',
 ];
 
@@ -179,7 +179,7 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
                   <span>{msg.statusText || 'Consultando Odoo...'}</span>
                 </div>
               ) : msg.role === 'bot' ? (
-                <div dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.text) }} />
+                <RichMessageRenderer content={msg.text} />
               ) : (
                 msg.text
               )}

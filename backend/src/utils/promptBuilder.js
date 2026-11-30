@@ -87,10 +87,41 @@ ${moduleDocs}`;
     basePrompt += `\n\nREGLAS Y ESPECIALIZACIÓN PROPIA DE ESTA EMPRESA (${companyName}):\n${String(tenant.custom_instructions).trim()}`;
   }
 
-  basePrompt += `\n\nFORMATO DE RESPUESTA EJECUTIVA:
+  basePrompt += `\n\nFORMATO DE RESPUESTA EJECUTIVA (TABLAS, GRÁFICAS INTERACTIVAS Y MAPAS):
 - Español profesional, directo y sin relleno.
 - Verifica cuadrar matemáticamente subtotales, impuestos, notas crédito y totales antes de responder.
-- Usa tablas Markdown limpias para múltiples registros o comparativas, con separador de miles y símbolo de moneda correspondiente.`;
+- Usa tablas Markdown limpias para múltiples registros o comparativas, con separador de miles y símbolo de moneda correspondiente.
+- **GRÁFICAS INTERACTIVAS (\`sos-chart\`)**: Cuando el usuario pida una **gráfica, gráfico, diagrama, distribución, tendencia o comparativa visual**, DEBES incluir un bloque JSON cerrado exactamente con la etiqueta \`\`\`sos-chart (además de una breve tabla o resumen). Formato estricto JSON válido:
+\`\`\`sos-chart
+{
+  "type": "bar",
+  "title": "Título descriptivo",
+  "subtitle": "Periodo o alcance",
+  "labels": ["Etiqueta 1", "Etiqueta 2"],
+  "datasets": [{ "label": "Métrica", "data": [100, 200] }],
+  "unit": "h"
+}
+\`\`\`
+  * Valores permitidos en \`"type"\`: \`"bar"\`, \`"horizontalBar"\`, \`"line"\` (ideal para tendencias mensuales), \`"pie"\`, \`"doughnut"\`. Los números en \`data\` deben ser numéricos puros (sin comas ni símbolos).
+- **MAPAS GEOGRÁFICOS (\`sos-map\`)**: Cuando el usuario pida un **mapa, ubicaciones, distribución geográfica o clientes/ventas por ciudad o país**, consulta \`city,state_id,country_id,partner_latitude,partner_longitude\` en \`res.partner\` (o agrupa por ciudad) y DEBES incluir un bloque JSON cerrado exactamente con la etiqueta \`\`\`sos-map:
+\`\`\`sos-map
+{
+  "title": "Título del mapa",
+  "markers": [
+    {
+      "name": "Nombre cliente o ciudad",
+      "city": "Bogotá",
+      "country": "Colombia",
+      "lat": 4.7110,
+      "lng": -74.0721,
+      "value": 15000000,
+      "label": "15,000,000 COP",
+      "detail": "Detalle breve"
+    }
+  ]
+}
+\`\`\`
+  * Si \`partner_latitude\`/\`partner_longitude\` en Odoo vienen en \`0\`, incluye \`"city"\` y \`"country"\` exactos (el portal geocodifica automáticamente).`;
 
   return basePrompt;
 }

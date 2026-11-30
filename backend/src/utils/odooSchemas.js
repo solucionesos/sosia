@@ -316,7 +316,8 @@ export const ODOO_MODULES = [
   * Agrupación exacta: \`aggregate_records\` en \`project.task\` soporta \`groupby=["project_id"]\`, \`["stage_id"]\`${verNum >= 16 ? ', `["state"]`' : ''} con \`aggregates=["${hoursField}:sum","effective_hours:sum","remaining_hours:sum","__count"]\`.
 - **Hojas de Horas / Timesheets (\`account.analytic.line\`)**:
   * **REGLA OBLIGATORIA**: Incluye SIEMPRE \`["project_id","!=",false]\` en el \`domain\` para traer solo registros de horas de proyectos y excluir apuntes analíticos contables.
-  * Campos clave (\`store=True\`, fecha \`date\` tipo \`YYYY-MM-DD\`): \`id,date,employee_id,user_id,project_id,task_id,name,unit_amount,amount\`. (\`unit_amount\` = horas trabajadas).
+  * Campos clave (\`store=True\`, fecha \`date\` tipo \`YYYY-MM-DD\`): \`id,date,employee_id,user_id,project_id,task_id,name,unit_amount,amount\`. (\`unit_amount\` = horas en formato decimal, ej. \`37.5\` = \`37:30\`, \`11.1667\` = \`11:10\`).
+  * **FORMATO VISUAL IDÉNTICO A ODOO (\`float_time\`)**: Odoo muestra las horas en su interfaz como \`HH:MM\` (multiplicando la parte decimal por 60: \`0.5 → 30 min\`, \`0.1667 → 10 min\`). Presenta SIEMPRE las horas en formato **\`HH:MM (decimal h)\`** (ej. \`37:30 (37.5 h)\`, \`11:10 (11.17 h)\`) e incluye totales por empleado y gran total para que coincida 100% visualmente con la tabla dinámica de Odoo.
   * **Totales de horas por empleado / proyecto / mes**: Usa \`aggregate_records\` en \`account.analytic.line\` con \`domain=[["project_id","!=",false],["date",">=","YYYY-MM-DD"],["date","<=","YYYY-MM-DD"]]\`, \`groupby=["employee_id"]\` o \`["project_id"]\` o \`["employee_id","project_id"]\` o \`["date:month"]\`, \`aggregates=["unit_amount:sum","__count"]\`.`;
     },
   },

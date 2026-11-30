@@ -890,3 +890,79 @@ body {
   width: 16px;
   height: 16px;
 }
+
+/* ================= GRÁFICAS Y MAPAS INTERACTIVOS ================= */
+.sos-viz-card {
+  margin: 0.75rem 0;
+  background: rgba(20, 12, 18, 0.72);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--sos-orange);
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  min-width: min(560px, 74vw);
+}
+
+.sos-viz-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.sos-viz-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--sos-white);
+}
+
+.sos-viz-sub {
+  font-size: 0.74rem;
+  color: #cbbec8;
+  margin-top: 0.1rem;
+}
+
+.sos-viz-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.sos-viz-btn {
+  background: rgba(81, 52, 77, 0.55);
+  border: 1px solid var(--border);
+  color: #e2d9e0;
+  padding: 0.24rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: all 0.15s;
+}
+
+.sos-viz-btn:hover,
+.sos-viz-btn.active {
+  background: var(--sos-orange);
+  border-color: var(--sos-orange);
+  color: var(--sos-white);
+}
+
+.sos-chart-canvas-wrap {
+  position: relative;
+  height: 290px;
+  width: 100%;
+}
+
+.sos-map-canvas {
+  width: 100%;
+  height: 340px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  z-index: 1;
+}

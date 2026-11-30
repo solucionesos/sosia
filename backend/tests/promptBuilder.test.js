@@ -23,6 +23,8 @@ describe('Odoo System Prompt Builder (10-Module Precision Engine)', () => {
     assert.match(prompt, /project\.project/);
     assert.match(prompt, /project\.task/);
     assert.match(prompt, /account\.analytic\.line/);
+    assert.match(prompt, /sos-chart/);
+    assert.match(prompt, /sos-map/);
   });
 
   it('uses Odoo 15 legacy field names (exclude_from_invoice_tab, quantity_done, ref, planned_hours)', () => {
