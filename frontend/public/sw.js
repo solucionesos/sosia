@@ -1,13 +1,13 @@
-const CACHE_NAME = 'sosia-shell-v1';
+const CACHE_NAME = 'sosia-shell-v2';
 const SHELL_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/favicon.png',
-  '/sos-logo.png',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/apple-touch-icon.png',
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './favicon.png',
+  './sos-logo.png',
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -31,11 +31,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
 
   // Never intercept API calls, SSE streams, or non-GET requests
-  if (req.method !== 'GET' || url.pathname.startsWith('/api/')) {
+  if (req.method !== 'GET' || url.pathname.includes('/api/')) {
     return;
   }
 
-  // Network-first for HTML navigation, cache-fallback for static assets
   event.respondWith(
     fetch(req)
       .then((res) => {
@@ -45,6 +44,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('/index.html')))
+      .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
   );
 });

@@ -251,7 +251,7 @@ export default function App() {
           <header className="top-bar">
             <div className="tenant-info">
               <div className="sos-mini-logo" title="Soluciones Open Source">
-                <img src="/sos-logo.png" alt="Soluciones Open Source" />
+                <img src="./sos-logo.png" alt="Soluciones Open Source" />
               </div>
               <div>
                 {session.role === 'admin' && availableTenants.length > 0 ? (

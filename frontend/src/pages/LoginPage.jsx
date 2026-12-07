@@ -26,7 +26,7 @@ export function LoginPage({ onLoginSuccess, onOpenTerms, termsAccepted, setTerms
       <div className="login-card">
         <div className="brand-header">
           <div className="brand-badge">
-            <img src="/sos-logo.png" alt="Soluciones Open Source" />
+            <img src="./sos-logo.png" alt="Soluciones Open Source" />
           </div>
           <h1>Soluciones Open Source</h1>
           <p>
