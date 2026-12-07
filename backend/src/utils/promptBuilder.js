@@ -71,12 +71,19 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
   const vizBlocks = [];
   if (hasChartIntent(userMessage)) {
     vizBlocks.push(
-      `GRÁFICA: incluye bloque \`\`\`sos-chart JSON válido: {"type":"bar"|"horizontalBar"|"line"|"pie"|"doughnut","title":"...","subtitle":"...","labels":[...],"datasets":[{"label":"...","data":[nums]}],"unit":"h"|"COP"|""}.`
+      `GRÁFICA: incluye bloque exacto (salto de línea tras sos-chart, solo JSON dentro):
+\`\`\`sos-chart
+{"type":"bar","title":"...","subtitle":"...","labels":[...],"datasets":[{"label":"...","data":[nums]}],"unit":"COP"}
+\`\`\`
+(type: bar|horizontalBar|line|pie|doughnut; unit: "COP"|"h"|"").`
     );
   }
   if (hasMapIntent(userMessage)) {
     vizBlocks.push(
-      `MAPA: consulta city,country_id,partner_latitude,partner_longitude e incluye \`\`\`sos-map JSON válido: {"title":"...","markers":[{"name":"...","city":"...","country":"Colombia","lat":0,"lng":0,"value":0,"label":"...","detail":"..."}]}.`
+      `MAPA: consulta city,country_id,partner_latitude,partner_longitude e incluye bloque exacto (salto de línea tras sos-map, solo JSON dentro):
+\`\`\`sos-map
+{"title":"...","markers":[{"name":"...","city":"...","country":"Colombia","lat":0,"lng":0,"value":0,"label":"...","detail":"..."}]}
+\`\`\``
     );
   }
   const vizText = vizBlocks.length > 0 ? '\n' + vizBlocks.join('\n') : '';

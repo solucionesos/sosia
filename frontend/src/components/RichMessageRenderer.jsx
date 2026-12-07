@@ -3,7 +3,7 @@ import { renderMarkdown } from '../lib/markdown.js';
 import { ChartBlock } from './ChartBlock.jsx';
 import { MapBlock } from './MapBlock.jsx';
 
-const VIZ_BLOCK_REGEX = /```(sos-chart|sos-map)\s*\r?\n([\s\S]*?)```/g;
+const VIZ_BLOCK_REGEX = /```(sos-chart|sos-map)[^\n{]*[\r\n\s]*([\s\S]*?)```/g;
 
 export function RichMessageRenderer({ content }) {
   const segments = useMemo(() => {
@@ -19,7 +19,10 @@ export function RichMessageRenderer({ content }) {
       }
 
       const blockType = match[1];
-      const rawJson = match[2].trim();
+      const rawBody = match[2].trim();
+      const start = rawBody.indexOf('{');
+      const end = rawBody.lastIndexOf('}');
+      const rawJson = start !== -1 && end > start ? rawBody.slice(start, end + 1) : rawBody;
       try {
         const spec = JSON.parse(rawJson);
         parts.push({ kind: blockType, spec });
