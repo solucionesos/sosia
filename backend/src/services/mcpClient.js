@@ -30,12 +30,26 @@ const COMPACT_TOOL_DESCRIPTIONS = {
 const READ_TOOLS = new Set(['aggregate_records', 'search_records', 'get_record', 'get_fields']);
 const WRITE_TOOLS = new Set(['create_record', 'update_record', 'call_model_method', 'post_message']);
 
+const COMPACT_PROP_HINTS = {
+  model: 'Odoo model e.g. sale.order',
+  domain: 'JSON array e.g. [["state","=","sale"]]',
+  fields: 'Array of field names',
+  groupby: 'Array e.g. ["state"] or ["date_order:month"]',
+  aggregates: 'Array "field:op" e.g. ["amount_total:sum"]',
+  limit: 'Max rows (1-100)',
+  order: 'e.g. "amount_total desc"',
+};
+
 function compactToolSchema(schema) {
   const clean = normalizeOpenAiToolSchema(schema);
   if (clean && clean.properties && typeof clean.properties === 'object') {
-    for (const prop of Object.values(clean.properties)) {
-      if (prop && typeof prop === 'object' && prop.description && prop.description.length > 60) {
-        delete prop.description;
+    for (const [k, prop] of Object.entries(clean.properties)) {
+      if (prop && typeof prop === 'object') {
+        if (COMPACT_PROP_HINTS[k]) {
+          prop.description = COMPACT_PROP_HINTS[k];
+        } else if (prop.description && prop.description.length > 50) {
+          delete prop.description;
+        }
       }
     }
   }
