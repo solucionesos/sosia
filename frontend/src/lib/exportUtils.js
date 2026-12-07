@@ -1,3 +1,55 @@
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  BarController,
+  LineController,
+  PieController,
+  DoughnutController,
+  BarElement,
+  LineElement,
+  PointElement,
+  ArcElement,
+  Title,
+  SubTitle,
+  Tooltip,
+  Legend,
+  Filler,
+} from 'chart.js';
+
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  BarController,
+  LineController,
+  PieController,
+  DoughnutController,
+  BarElement,
+  LineElement,
+  PointElement,
+  ArcElement,
+  Title,
+  SubTitle,
+  Tooltip,
+  Legend,
+  Filler
+);
+
+const VIZ_BLOCK_REGEX = /```(sos-chart|sos-map)[^\n{]*[\r\n\s]*([\s\S]*?)```/g;
+
+const PDF_CHART_PALETTE = [
+  '#E17726', // Naranja SOS
+  '#10b981', // Verde esmeralda
+  '#3b82f6', // Azul
+  '#f59e0b', // Ámbar
+  '#a855f7', // Violeta
+  '#ec4899', // Rosa
+  '#14b8a6', // Turquesa
+  '#f97316', // Naranja claro
+  '#6366f1', // Índigo
+  '#84cc16', // Lima
+];
+
 function getFileSafeDate() {
   return new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 }
@@ -14,6 +66,195 @@ function triggerBlobDownload(blob, filename) {
     if (a.parentNode) a.parentNode.removeChild(a);
     URL.revokeObjectURL(url);
   }, 1500);
+}
+
+function splitRichSegments(text) {
+  const source = String(text || '');
+  const parts = [];
+  let lastIndex = 0;
+  let match;
+
+  VIZ_BLOCK_REGEX.lastIndex = 0;
+  while ((match = VIZ_BLOCK_REGEX.exec(source)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push({ kind: 'markdown', text: source.slice(lastIndex, match.index) });
+    }
+    const blockType = match[1];
+    const rawBody = match[2].trim();
+    const start = rawBody.indexOf('{');
+    const end = rawBody.lastIndexOf('}');
+    const rawJson = start !== -1 && end > start ? rawBody.slice(start, end + 1) : rawBody;
+    try {
+      const spec = JSON.parse(rawJson);
+      parts.push({ kind: blockType, spec });
+    } catch {
+      parts.push({ kind: 'markdown', text: match[0] });
+    }
+    lastIndex = VIZ_BLOCK_REGEX.lastIndex;
+  }
+
+  if (lastIndex < source.length) {
+    parts.push({ kind: 'markdown', text: source.slice(lastIndex) });
+  }
+  return parts;
+}
+
+function base64ToUint8Array(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function renderChartSpecToJpeg(spec) {
+  if (typeof document === 'undefined' || !spec) return null;
+
+  const rawType = spec.type || 'bar';
+  const isHorizontal = rawType === 'horizontalBar';
+  const isCircular = rawType === 'pie' || rawType === 'doughnut';
+  const chartJsType = isHorizontal ? 'bar' : ['bar', 'line', 'pie', 'doughnut'].includes(rawType) ? rawType : 'bar';
+  const unit = spec.unit ? ` ${spec.unit}` : '';
+
+  const rawLabels = Array.isArray(spec.labels) ? spec.labels : [];
+  const labels = rawLabels.map((lbl) => {
+    const s = String(lbl ?? '');
+    return isHorizontal && s.length > 36 ? `${s.slice(0, 34)}…` : s;
+  });
+
+  const rawDatasets = Array.isArray(spec.datasets) ? spec.datasets : [];
+  const datasets = rawDatasets.map((ds, idx) => {
+    const baseColor = PDF_CHART_PALETTE[idx % PDF_CHART_PALETTE.length];
+    if (isCircular || (rawDatasets.length === 1 && (rawType === 'bar' || isHorizontal))) {
+      const bgColors = labels.map((_, i) => PDF_CHART_PALETTE[i % PDF_CHART_PALETTE.length]);
+      return {
+        label: ds.label || 'Valor',
+        data: Array.isArray(ds.data) ? ds.data : [],
+        backgroundColor: bgColors,
+        borderColor: '#ffffff',
+        borderWidth: isCircular ? 2 : 1,
+        borderRadius: isCircular ? 0 : 6,
+      };
+    }
+    return {
+      label: ds.label || `Serie ${idx + 1}`,
+      data: Array.isArray(ds.data) ? ds.data : [],
+      backgroundColor: chartJsType === 'line' ? `${baseColor}2b` : baseColor,
+      borderColor: baseColor,
+      borderWidth: 2.5,
+      pointBackgroundColor: baseColor,
+      pointRadius: chartJsType === 'line' ? 4 : 0,
+      tension: 0.3,
+      fill: chartJsType === 'line',
+      borderRadius: 6,
+    };
+  });
+
+  const pxWidth = 1040;
+  const pxHeight = isHorizontal
+    ? Math.min(720, Math.max(460, labels.length * 42 + 130))
+    : 520;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = pxWidth;
+  canvas.height = pxHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const whiteBgPlugin = {
+    id: 'pdfWhiteBg',
+    beforeDraw(chart) {
+      const { ctx: c, width, height } = chart;
+      c.save();
+      c.fillStyle = '#ffffff';
+      c.fillRect(0, 0, width, height);
+      c.strokeStyle = '#d1d5db';
+      c.lineWidth = 2;
+      c.strokeRect(1, 1, width - 2, height - 2);
+      c.restore();
+    },
+  };
+
+  const formatNumericTick = (val) => {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return String(val);
+    return `${num.toLocaleString('es-CO', { maximumFractionDigits: 2 })}${unit}`;
+  };
+
+  const chart = new ChartJS(ctx, {
+    type: chartJsType,
+    data: { labels, datasets },
+    plugins: [whiteBgPlugin],
+    options: {
+      responsive: false,
+      animation: false,
+      devicePixelRatio: 1,
+      indexAxis: isHorizontal ? 'y' : 'x',
+      layout: {
+        padding: { top: 18, right: 24, bottom: 18, left: 18 },
+      },
+      plugins: {
+        title: {
+          display: Boolean(spec.title),
+          text: spec.title || '',
+          color: '#51344d',
+          font: { family: 'Helvetica, Arial, sans-serif', size: 20, weight: 'bold' },
+          padding: { top: 4, bottom: spec.subtitle ? 4 : 14 },
+        },
+        subtitle: {
+          display: Boolean(spec.subtitle),
+          text: spec.subtitle || '',
+          color: '#64748b',
+          font: { family: 'Helvetica, Arial, sans-serif', size: 13 },
+          padding: { bottom: 14 },
+        },
+        legend: {
+          display: isCircular || datasets.length > 1,
+          position: isCircular ? 'right' : 'top',
+          labels: {
+            color: '#1e293b',
+            font: { family: 'Helvetica, Arial, sans-serif', size: 13 },
+            padding: 14,
+          },
+        },
+        tooltip: { enabled: false },
+      },
+      scales: isCircular
+        ? {}
+        : {
+            x: {
+              ticks: {
+                color: '#334155',
+                font: { family: 'Helvetica, Arial, sans-serif', size: 12 },
+                callback: isHorizontal ? formatNumericTick : undefined,
+              },
+              grid: { color: '#e2e8f0' },
+            },
+            y: {
+              ticks: {
+                color: '#334155',
+                font: { family: 'Helvetica, Arial, sans-serif', size: 12 },
+                callback: !isHorizontal ? formatNumericTick : undefined,
+              },
+              grid: { color: '#e2e8f0' },
+            },
+          },
+    },
+  });
+
+  try {
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
+    const base64 = dataUrl.split(',')[1];
+    if (!base64) return null;
+    return {
+      bytes: base64ToUint8Array(base64),
+      width: pxWidth,
+      height: pxHeight,
+    };
+  } finally {
+    chart.destroy();
+  }
 }
 
 export function downloadChatTxt(session, history) {
@@ -111,6 +352,7 @@ export function downloadChatPdf(session, history) {
   const margin = 36;
   const contentWidth = pageWidth - margin * 2;
   const pages = [];
+  const images = [];
   let cmds = [];
   let y = pageHeight - margin;
 
@@ -146,6 +388,26 @@ export function downloadChatPdf(session, history) {
     if (y - needed < margin + 28) startNewPage(false);
   }
 
+  function addImageBlock(img) {
+    if (!img || !img.bytes || !img.width || !img.height) return;
+    const maxW = contentWidth - 16;
+    const maxH = 310;
+    const scale = Math.min(maxW / img.width, maxH / img.height);
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+
+    ensureSpace(drawH + 14);
+    const imgName = `Im${images.length + 1}`;
+    images.push({ name: imgName, bytes: img.bytes, width: img.width, height: img.height });
+
+    const drawX = margin + (contentWidth - drawW) / 2;
+    const drawY = y - drawH;
+    cmds.push(
+      `q ${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${drawX.toFixed(2)} ${drawY.toFixed(2)} cm /${imgName} Do Q`
+    );
+    y = drawY - 12;
+  }
+
   startNewPage(true);
 
   for (const item of history) {
@@ -162,7 +424,6 @@ export function downloadChatPdf(session, history) {
     }
     y -= 19;
 
-    const rawLines = String(item.text || '').split(/\r?\n/);
     let tableBuffer = [];
 
     function flushTableBuffer() {
@@ -226,24 +487,73 @@ export function downloadChatPdf(session, history) {
       y -= 6;
     }
 
-    for (const rawLine of rawLines) {
-      const tLine = rawLine.trim();
-      if (tLine.startsWith('|') && tLine.endsWith('|')) {
-        tableBuffer.push(tLine);
-      } else {
-        flushTableBuffer();
-        const cleanLine = rawLine.replace(/\*\*(.+?)\*\*/g, '$1');
-        const wrapped = wrapLines(cleanLine, contentWidth - 16, 9.2);
-        for (const wLine of wrapped) {
-          ensureSpace(14);
-          if (wLine !== '') {
-            cmds.push(`BT /F1 9.2 Tf 0.12 0.16 0.23 rg ${(margin + 10).toFixed(2)} ${(y - 10).toFixed(2)} Td ${toPdfText(wLine)} Tj ET`);
+    function renderMarkdownLines(mdText) {
+      const rawLines = String(mdText || '').split(/\r?\n/);
+      for (const rawLine of rawLines) {
+        const tLine = rawLine.trim();
+        if (tLine.startsWith('|') && tLine.endsWith('|')) {
+          tableBuffer.push(tLine);
+        } else {
+          flushTableBuffer();
+          const headingMatch = tLine.match(/^#{1,4}\s+(.+)$/);
+          if (headingMatch) {
+            const headingText = headingMatch[1].replace(/\*\*(.+?)\*\*/g, '$1').trim();
+            const wrappedH = wrapLines(headingText, contentWidth - 16, 10.2);
+            y -= 4;
+            for (const wLine of wrappedH) {
+              ensureSpace(16);
+              cmds.push(`BT /F2 10.2 Tf 0.318 0.204 0.302 rg ${(margin + 10).toFixed(2)} ${(y - 11).toFixed(2)} Td ${toPdfText(wLine)} Tj ET`);
+              y -= 15;
+            }
+            continue;
           }
-          y -= 13;
+
+          const cleanLine = rawLine.replace(/\*\*(.+?)\*\*/g, '$1');
+          const wrapped = wrapLines(cleanLine, contentWidth - 16, 9.2);
+          for (const wLine of wrapped) {
+            ensureSpace(14);
+            if (wLine !== '') {
+              cmds.push(`BT /F1 9.2 Tf 0.12 0.16 0.23 rg ${(margin + 10).toFixed(2)} ${(y - 10).toFixed(2)} Td ${toPdfText(wLine)} Tj ET`);
+            }
+            y -= 13;
+          }
         }
       }
+      flushTableBuffer();
     }
-    flushTableBuffer();
+
+    const segments = splitRichSegments(item.text || '');
+    for (const seg of segments) {
+      if (seg.kind === 'sos-chart') {
+        flushTableBuffer();
+        try {
+          const chartImg = renderChartSpecToJpeg(seg.spec);
+          if (chartImg) {
+            addImageBlock(chartImg);
+          }
+        } catch {
+          // If chart rendering fails on an unexpected spec, skip raw JSON noise
+        }
+      } else if (seg.kind === 'sos-map') {
+        flushTableBuffer();
+        const markers = Array.isArray(seg.spec?.markers) ? seg.spec.markers : [];
+        if (seg.spec?.title) {
+          renderMarkdownLines(`### Mapa: ${seg.spec.title}`);
+        }
+        if (markers.length > 0) {
+          tableBuffer.push('| Ubicacion | Ciudad / Pais | Valor | Detalle |');
+          tableBuffer.push('|---|---|---|---|');
+          for (const m of markers) {
+            const loc = [m.city, m.country].filter(Boolean).join(', ') || '-';
+            const val = m.label || (m.value != null ? String(m.value) : '-');
+            tableBuffer.push(`| ${m.name || '-'} | ${loc} | ${val} | ${m.detail || '-'} |`);
+          }
+          flushTableBuffer();
+        }
+      } else {
+        renderMarkdownLines(seg.text);
+      }
+    }
 
     if (item.meta) {
       ensureSpace(14);
@@ -276,14 +586,26 @@ export function downloadChatPdf(session, history) {
 
   const font1Id = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   const font2Id = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+
+  const xObjectRefs = [];
+  for (const img of images) {
+    const imgId = addObj({
+      header: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>\nstream\n`,
+      streamBytes: img.bytes,
+      footer: '\nendstream',
+    });
+    xObjectRefs.push(`/${img.name} ${imgId} 0 R`);
+  }
+  const xObjectDict = xObjectRefs.length > 0 ? `/XObject << ${xObjectRefs.join(' ')} >>` : '';
+
   const pageIds = [];
-  const pagesTreeId = 3 + pages.length * 2;
+  const pagesTreeId = objects.length + pages.length * 2 + 1;
 
   for (let p = 0; p < pages.length; p++) {
     const stream = pages[p];
     const contentId = addObj(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
     const pageId = addObj(
-      `<< /Type /Page /Parent ${pagesTreeId} 0 R /MediaBox [0 0 ${pageWidth.toFixed(2)} ${pageHeight.toFixed(2)}] /Resources << /Font << /F1 ${font1Id} 0 R /F2 ${font2Id} 0 R >> >> /Contents ${contentId} 0 R >>`
+      `<< /Type /Page /Parent ${pagesTreeId} 0 R /MediaBox [0 0 ${pageWidth.toFixed(2)} ${pageHeight.toFixed(2)}] /Resources << /Font << /F1 ${font1Id} 0 R /F2 ${font2Id} 0 R >> ${xObjectDict} >> /Contents ${contentId} 0 R >>`
     );
     pageIds.push(pageId);
   }
@@ -292,23 +614,54 @@ export function downloadChatPdf(session, history) {
   const actualPagesTreeId = addObj(`<< /Type /Pages /Kids [ ${kidsRef} ] /Count ${pageIds.length} >>`);
   const catalogId = addObj(`<< /Type /Catalog /Pages ${actualPagesTreeId} 0 R >>`);
 
-  let pdf = '%PDF-1.4\n';
+  const encodeLatin1 = (str) => {
+    const arr = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) {
+      arr[i] = str.charCodeAt(i) & 0xff;
+    }
+    return arr;
+  };
+
+  const chunks = [];
+  let totalBytes = 0;
+  const pushStr = (s) => {
+    const b = encodeLatin1(s);
+    chunks.push(b);
+    totalBytes += b.length;
+  };
+  const pushBytes = (b) => {
+    chunks.push(b);
+    totalBytes += b.length;
+  };
+
+  pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
   const offsets = [];
   for (let i = 0; i < objects.length; i++) {
-    offsets.push(pdf.length);
-    pdf += `${i + 1} 0 obj\n${objects[i]}\nendobj\n`;
+    offsets.push(totalBytes);
+    const obj = objects[i];
+    pushStr(`${i + 1} 0 obj\n`);
+    if (typeof obj === 'string') {
+      pushStr(obj);
+    } else {
+      pushStr(obj.header);
+      pushBytes(obj.streamBytes);
+      pushStr(obj.footer);
+    }
+    pushStr('\nendobj\n');
   }
 
-  const xrefStart = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  const xrefStart = totalBytes;
+  pushStr(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`);
   for (const off of offsets) {
-    pdf += `${String(off).padStart(10, '0')} 00000 n \n`;
+    pushStr(`${String(off).padStart(10, '0')} 00000 n \n`);
   }
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+  pushStr(`trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
 
-  const bytes = new Uint8Array(pdf.length);
-  for (let i = 0; i < pdf.length; i++) {
-    bytes[i] = pdf.charCodeAt(i) & 0xff;
+  const bytes = new Uint8Array(totalBytes);
+  let pos = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, pos);
+    pos += chunk.length;
   }
 
   const blob = new Blob([bytes], { type: 'application/pdf' });
