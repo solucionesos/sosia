@@ -13,7 +13,7 @@ export const config = {
   llmBaseUrl: process.env.LLM_BASE_URL || 'https://api.openai.com/v1',
   llmDefaultModel: process.env.LLM_DEFAULT_MODEL || 'gpt-4o-mini',
   llmMaxIterations: parseInt(process.env.LLM_MAX_ITERATIONS || '40', 10),
-  llmMemoryWindow: parseInt(process.env.LLM_MEMORY_WINDOW || '50', 10),
+  llmMemoryWindow: parseInt(process.env.LLM_MEMORY_WINDOW || '16', 10),
   llmSessionTtlMs: parseInt(process.env.LLM_SESSION_TTL_MS || String(2 * 60 * 60 * 1000), 10),
 
   // MCP defaults

@@ -202,8 +202,8 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     const enabled = new Map([['sale.order', { operations: { read: true } }]]);
     const selected = selectRelevantModules(enabled, '¿Cuánto vendimos hoy en el punto de venta POS?');
     const selIds = selected.map((m) => m.id);
-    assert.ok(selIds.includes('sales'));
     assert.ok(selIds.includes('pos'));
+    assert.equal(selIds.includes('mrp'), false);
   });
 
   it('normalizes write payloads (One2many [0,0,{}], Many2many [[6,0,[]]], HH:MM hours, and line qty aliases)', () => {
@@ -264,11 +264,13 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     assert.equal(hasActionIntent('Registra 3 horas en la tarea de nómina'), true);
     assert.equal(hasActionIntent('Envía la factura FE2018 por correo'), true);
     assert.equal(hasActionIntent('¿Cuánto vendimos ayer?'), false);
+    assert.equal(hasActionIntent('¿Cuántas órdenes de venta confirmadas hay este mes?'), false);
+    assert.equal(hasActionIntent('Genera una gráfica de horas por empleado'), false);
 
-    const pb15 = buildOperationalPlaybooks(15);
-    const pb18 = buildOperationalPlaybooks(18);
-    assert.match(pb15, /"ref": "Referencia o Nro Factura"/);
-    assert.match(pb18, /"memo": "Referencia o Nro Factura"/);
+    const pb15 = buildOperationalPlaybooks(15, 'registra un pago');
+    const pb18 = buildOperationalPlaybooks(18, 'registra un pago y envia factura');
+    assert.match(pb15, /"ref":"\.\.\."/);
+    assert.match(pb18, /"memo":"\.\.\."/);
     assert.match(pb18, /action_invoice_sent/);
   });
 });

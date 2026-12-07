@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import OpenAI from 'openai';
 import { config } from '../config.js';
 import { buildOdooSystemPrompt } from '../utils/promptBuilder.js';
-import { createTenantMcpSession } from './mcpClient.js';
+import { hasActionIntent, hasDeleteIntent } from '../utils/odooActions.js';
+import { createTenantMcpSession, selectToolsForTurn } from './mcpClient.js';
 
 /**
  * Ephemeral in-memory conversation store (respects Terms & Conditions Section 4:
@@ -78,6 +79,11 @@ export async function runOdooAgentTurn({
     userMessage: recentTextContext,
   });
 
+  const turnTools = selectToolsForTurn(mcpSession.tools, {
+    wantsAction: hasActionIntent(recentTextContext),
+    wantsDelete: hasDeleteIntent(recentTextContext),
+  });
+
   let promptTokens = 0;
   let completionTokens = 0;
   let totalTokens = 0;
@@ -101,7 +107,7 @@ export async function runOdooAgentTurn({
       const completion = await openai.chat.completions.create({
         model,
         messages: workingMessages,
-        ...(mcpSession.tools.length > 0 ? { tools: mcpSession.tools, tool_choice: 'auto' } : {}),
+        ...(turnTools.length > 0 ? { tools: turnTools, tool_choice: 'auto' } : {}),
       });
 
       if (completion.usage) {

@@ -15,6 +15,47 @@ import {
 const tenantMcpMetaCache = new Map();
 const META_CACHE_TTL_MS = 5 * 60 * 1000;
 
+const COMPACT_TOOL_DESCRIPTIONS = {
+  search_records: 'Search Odoo records. Pass model, domain, fields, limit (<=100), offset, order.',
+  aggregate_records: 'Server-side Odoo totals/counts/groupby. Pass model, groupby, aggregates, domain, order, limit.',
+  get_record: 'Get one Odoo record by record_id with specific fields.',
+  get_fields: 'Describe Odoo model fields (only use for unknown x_* custom fields).',
+  create_record: 'Create an Odoo record. Pass model and values.',
+  update_record: 'Update an Odoo record by record_id and values.',
+  delete_record: 'Delete an Odoo record by record_id (requires explicit user confirmation).',
+  call_model_method: 'Call a public Odoo model method (e.g. action_confirm, action_post, send_mail).',
+  post_message: 'Post a chatter note (subtype="note") or customer comment (subtype="comment").',
+};
+
+const READ_TOOLS = new Set(['aggregate_records', 'search_records', 'get_record', 'get_fields']);
+const WRITE_TOOLS = new Set(['create_record', 'update_record', 'call_model_method', 'post_message']);
+
+function compactToolSchema(schema) {
+  const clean = normalizeOpenAiToolSchema(schema);
+  if (clean && clean.properties && typeof clean.properties === 'object') {
+    for (const prop of Object.values(clean.properties)) {
+      if (prop && typeof prop === 'object' && prop.description && prop.description.length > 60) {
+        delete prop.description;
+      }
+    }
+  }
+  return clean;
+}
+
+/**
+ * Selects only the MCP tools needed for the current turn, drastically reducing per-iteration token usage.
+ */
+export function selectToolsForTurn(allTools, { wantsAction = false, wantsDelete = false } = {}) {
+  if (!Array.isArray(allTools) || allTools.length === 0) return [];
+  const filtered = allTools.filter((t) => {
+    const name = t?.function?.name || '';
+    if (READ_TOOLS.has(name)) return true;
+    if (wantsAction && WRITE_TOOLS.has(name)) return true;
+    if (wantsAction && wantsDelete && name === 'delete_record') return true;
+    return false;
+  });
+  return filtered.length > 0 ? filtered : allTools;
+}
 export function invalidateTenantMcpCache(tenantId) {
   for (const key of tenantMcpMetaCache.keys()) {
     if (key.startsWith(`${tenantId}:`)) {
@@ -88,8 +129,8 @@ export async function createTenantMcpSession(tenant) {
     type: 'function',
     function: {
       name: tool.name,
-      description: tool.description || `Odoo MCP tool: ${tool.name}`,
-      parameters: normalizeOpenAiToolSchema(tool.inputSchema),
+      description: COMPACT_TOOL_DESCRIPTIONS[tool.name] || tool.description || `Odoo MCP tool: ${tool.name}`,
+      parameters: compactToolSchema(tool.inputSchema),
     },
   }));
 

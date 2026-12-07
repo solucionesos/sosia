@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOdooSystemPrompt } from '../src/utils/promptBuilder.js';
+import { buildOdooSystemPrompt, hasChartIntent, hasMapIntent } from '../src/utils/promptBuilder.js';
 
-describe('Odoo System Prompt Builder (10-Module Precision Engine)', () => {
-  it('includes all 10 modules and Odoo 18+ field names when all modules are active', () => {
+describe('Odoo System Prompt Builder (Token-Optimized 10-Module Engine)', () => {
+  it('includes all 10 modules and Odoo 18+ field names on broad queries', () => {
     const prompt = buildOdooSystemPrompt({
       odoo_version: '18',
       company_name: 'Soluciones OS',
@@ -23,8 +23,24 @@ describe('Odoo System Prompt Builder (10-Module Precision Engine)', () => {
     assert.match(prompt, /project\.project/);
     assert.match(prompt, /project\.task/);
     assert.match(prompt, /account\.analytic\.line/);
-    assert.match(prompt, /sos-chart/);
-    assert.match(prompt, /sos-map/);
+    // Chart & map specs should NOT be injected on plain queries
+    assert.doesNotMatch(prompt, /```sos-chart/);
+    assert.doesNotMatch(prompt, /```sos-map/);
+  });
+
+  it('injects sos-chart and sos-map specs ONLY on demand', () => {
+    assert.equal(hasChartIntent('Genera una gráfica de ventas'), true);
+    assert.equal(hasChartIntent('¿Cuánto vendimos ayer?'), false);
+    assert.equal(hasMapIntent('Mapa de clientes por ciudad'), true);
+    assert.equal(hasMapIntent('¿Cuánto vendimos ayer?'), false);
+
+    const pViz = buildOdooSystemPrompt(
+      { odoo_version: '18', company_name: 'SOS', odoo_url: 'https://x', username: 'u' },
+      new Date(),
+      { userMessage: 'Genera una gráfica y un mapa de ventas por ciudad' }
+    );
+    assert.match(pViz, /```sos-chart/);
+    assert.match(pViz, /```sos-map/);
   });
 
   it('uses Odoo 15 legacy field names (exclude_from_invoice_tab, quantity_done, ref, planned_hours)', () => {
@@ -43,10 +59,12 @@ describe('Odoo System Prompt Builder (10-Module Precision Engine)', () => {
     assert.match(prompt, /stock\.production\.lot/);
   });
 
-  it('injects live enabled MCP models header, custom_instructions, and honors custom_prompt override', () => {
+  it('injects compact enabled MCP models, scopes modules by intent, and honors custom_prompt override', () => {
     const enabled = new Map([
       ['account.move', { operations: { read: true, create: true, write: false } }],
       ['res.partner', { operations: { read: true } }],
+      ['sale.order', { operations: { read: true } }],
+      ['project.task', { operations: { read: true } }],
     ]);
 
     const withInstr = buildOdooSystemPrompt(
@@ -58,10 +76,15 @@ describe('Odoo System Prompt Builder (10-Module Precision Engine)', () => {
         custom_instructions: 'Siempre mostrar valores en COP.',
       },
       new Date('2026-11-30T18:00:00Z'),
-      { enabledModelsMap: enabled, timeZone: 'America/Bogota', userMessage: 'facturas de hoy' }
+      { enabledModelsMap: enabled, timeZone: 'America/Bogota', userMessage: 'facturas publicadas de hoy' }
     );
 
-    assert.match(withInstr, /MODELOS HABILITADOS EN MCP PARA ESTA EMPRESA: account\.move\[read,create\], res\.partner\[read\]/);
+    assert.match(withInstr, /account\.move\[rc\]/);
+    assert.match(withInstr, /\[FACTURACIÓN/);
+    // Should NOT waste tokens injecting unrelated modules like project.task on an invoice query!
+    assert.doesNotMatch(withInstr, /\[TAREAS Y HORAS/);
+    // Should NOT inject write playbooks on read-only query ("publicadas" is a past participle!)
+    assert.doesNotMatch(withInstr, /\[ÓRDENES Y ESCRITURA/);
     assert.match(withInstr, /Siempre mostrar valores en COP\./);
 
     const withOverride = buildOdooSystemPrompt({
@@ -72,6 +95,6 @@ describe('Odoo System Prompt Builder (10-Module Precision Engine)', () => {
       custom_prompt: 'Prompt personalizado exclusivo.',
     });
     assert.match(withOverride, /Prompt personalizado exclusivo\./);
-    assert.doesNotMatch(withOverride, /REGLAS INFALIBLES DE EJECUCIÓN MCP/);
+    assert.doesNotMatch(withOverride, /REGLAS MCP:/);
   });
 });
