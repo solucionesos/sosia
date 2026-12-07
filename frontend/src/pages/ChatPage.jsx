@@ -1,8 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Copy, Check, Send } from 'lucide-react';
-import { streamChatMessage } from '../lib/api.js';
+import { Copy, Check, Send, Mic, Square, X } from 'lucide-react';
+import { streamChatMessage, transcribeAudioBlob } from '../lib/api.js';
 import { RichMessageRenderer } from '../components/RichMessageRenderer.jsx';
 import { KpiMenu } from '../components/KpiMenu.jsx';
+
+const MAX_RECORD_SECONDS = 60;
+
+function pickSupportedAudioMime() {
+  if (typeof window === 'undefined' || typeof window.MediaRecorder === 'undefined') return '';
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg;codecs=opus',
+  ];
+  return candidates.find((type) => window.MediaRecorder.isTypeSupported?.(type)) || '';
+}
+
+function formatDuration(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
 
 function formatTimeNow() {
   return new Date().toLocaleTimeString('es-CO', {
@@ -16,12 +35,31 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState('');
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const recordTimerRef = useRef(null);
+  const recordStartRef = useRef(0);
+  const cancelRecordingRef = useRef(false);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
 
   async function sendMessage(textToSend) {
     const clean = String(textToSend || '').trim();
@@ -138,6 +176,126 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
     }, 30);
   }
 
+  function cleanupRecorderTracks() {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+  }
+
+  async function startRecording() {
+    setVoiceError('');
+    if (!navigator.mediaDevices?.getUserMedia || typeof window.MediaRecorder === 'undefined') {
+      setVoiceError('Tu navegador no soporta grabación de audio. Usa Chrome, Edge o Safari actualizado.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      cancelRecordingRef.current = false;
+
+      const mimeType = pickSupportedAudioMime();
+      const recorderOptions = mimeType
+        ? { mimeType, audioBitsPerSecond: 32000 }
+        : { audioBitsPerSecond: 32000 };
+      const recorder = new window.MediaRecorder(stream, recorderOptions);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          audioChunksRef.current.push(e.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const elapsedSec = Math.max(1, Math.round((Date.now() - recordStartRef.current) / 1000));
+        const chunks = audioChunksRef.current;
+        const resolvedMime = recorder.mimeType || mimeType || 'audio/webm';
+        cleanupRecorderTracks();
+        setRecording(false);
+        setRecordSeconds(0);
+
+        if (cancelRecordingRef.current || chunks.length === 0) {
+          return;
+        }
+
+        const audioBlob = new Blob(chunks, { type: resolvedMime });
+        setTranscribing(true);
+        try {
+          const result = await transcribeAudioBlob({
+            token: session.token,
+            sessionId: session.sessionId,
+            targetTenantId: activeTenant?.id,
+            blob: audioBlob,
+            durationSec: elapsedSec,
+          });
+          if (result.usage) {
+            onUsageUpdate(result.usage);
+          }
+          const transcribed = String(result.text || '').trim();
+          if (!transcribed) {
+            setVoiceError('No se detectó voz clara en el audio. Intenta hablar más cerca del micrófono.');
+          } else {
+            setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcribed}` : transcribed));
+            setTimeout(() => inputRef.current?.focus(), 40);
+          }
+        } catch (err) {
+          setVoiceError(err.message || 'No se pudo transcribir el audio.');
+        } finally {
+          setTranscribing(false);
+        }
+      };
+
+      recordStartRef.current = Date.now();
+      setRecordSeconds(0);
+      setRecording(true);
+      recorder.start(250);
+
+      recordTimerRef.current = setInterval(() => {
+        const sec = Math.floor((Date.now() - recordStartRef.current) / 1000);
+        setRecordSeconds(sec);
+        if (sec >= MAX_RECORD_SECONDS && recorder.state === 'recording') {
+          recorder.stop();
+        }
+      }, 300);
+    } catch (err) {
+      cleanupRecorderTracks();
+      setRecording(false);
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+        setVoiceError('Permiso de micrófono denegado. Habilítalo en el ícono del candado del navegador.');
+      } else {
+        setVoiceError('No se pudo iniciar el micrófono. Verifica que tengas un micrófono conectado.');
+      }
+    }
+  }
+
+  function stopRecording() {
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state === 'recording') {
+      cancelRecordingRef.current = false;
+      rec.stop();
+    }
+  }
+
+  function cancelRecording() {
+    const rec = mediaRecorderRef.current;
+    cancelRecordingRef.current = true;
+    if (rec && rec.state === 'recording') {
+      rec.stop();
+    } else {
+      cleanupRecorderTracks();
+      setRecording(false);
+      setRecordSeconds(0);
+    }
+  }
+
   return (
     <>
       <div className="messages-container">
@@ -179,9 +337,23 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
         <div ref={bottomRef} />
       </div>
 
+      {voiceError && (
+        <div className="voice-error-banner" role="alert">
+          <span>🎙️ {voiceError}</span>
+          <button
+            type="button"
+            className="voice-error-close"
+            onClick={() => setVoiceError('')}
+            aria-label="Cerrar aviso"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
       <form className="input-bar" onSubmit={handleSubmit}>
         <KpiMenu
-          disabled={sending}
+          disabled={sending || recording || transcribing}
           onSelectPrompt={sendMessage}
           onPrefillInput={handlePrefillAction}
         />
@@ -190,11 +362,55 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Consulta KPIs o da órdenes: crear cotización, facturar, enviar correo, registrar pago, tarea u horas..."
+          placeholder={
+            recording
+              ? `🎙️ Grabando dictado (${formatDuration(recordSeconds)} / 1:00)... pulsa Detener para transcribir`
+              : transcribing
+                ? '🎙️ Transcribiendo tu dictado...'
+                : 'Consulta KPIs, dicta por voz o da órdenes: cotización, factura, pago, tarea u horas...'
+          }
+          disabled={recording || transcribing}
           autoComplete="off"
           required
         />
-        <button type="submit" className="btn-send" disabled={sending || !input.trim()}>
+        {recording ? (
+          <div className="voice-controls">
+            <button
+              type="button"
+              className="btn-mic recording"
+              onClick={stopRecording}
+              title="Detener y transcribir"
+            >
+              <Square size={14} />
+              <span className="btn-mic-timer">{formatDuration(recordSeconds)}</span>
+            </button>
+            <button
+              type="button"
+              className="btn-mic-cancel"
+              onClick={cancelRecording}
+              title="Cancelar grabación (sin consumo)"
+              aria-label="Cancelar grabación"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={`btn-mic ${transcribing ? 'transcribing' : ''}`}
+            onClick={startRecording}
+            disabled={sending || transcribing}
+            title="Dictar consulta por voz"
+            aria-label="Dictar consulta por voz"
+          >
+            {transcribing ? <span className="spinner" /> : <Mic size={16} />}
+          </button>
+        )}
+        <button
+          type="submit"
+          className="btn-send"
+          disabled={sending || recording || transcribing || !input.trim()}
+        >
           <Send size={15} />
           Consultar
         </button>

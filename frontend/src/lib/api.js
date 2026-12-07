@@ -115,6 +115,35 @@ export async function streamChatMessage({
   return finalResult;
 }
 
+/**
+ * Uploads recorded audio blob to backend for OpenAI transcription + token quota accounting.
+ */
+export async function transcribeAudioBlob({
+  token,
+  sessionId,
+  targetTenantId,
+  blob,
+  durationSec,
+}) {
+  const mimeType = (blob?.type || 'audio/webm').split(';')[0].trim() || 'audio/webm';
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': mimeType,
+    'X-Session-Id': sessionId || 'voice-session',
+    'X-Audio-Duration': String(Math.max(1, Math.round(durationSec || 1))),
+  };
+  if (targetTenantId) {
+    headers['X-Target-Tenant-Id'] = String(targetTenantId);
+  }
+
+  const res = await fetch(`${API_BASE}/chat/transcribe`, {
+    method: 'POST',
+    headers,
+    body: blob,
+  });
+  return parseJson(res);
+}
+
 /* ================= ADMIN API ================= */
 
 export async function adminFetchStats(token) {

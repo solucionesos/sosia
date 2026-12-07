@@ -16,6 +16,11 @@ export const config = {
   llmMemoryWindow: parseInt(process.env.LLM_MEMORY_WINDOW || '16', 10),
   llmSessionTtlMs: parseInt(process.env.LLM_SESSION_TTL_MS || String(2 * 60 * 60 * 1000), 10),
 
+  // Voice dictation / Audio transcription
+  audioTranscribeModel: process.env.AUDIO_TRANSCRIBE_MODEL || 'gpt-4o-mini-transcribe',
+  audioTokensPerSecond: parseInt(process.env.AUDIO_TOKENS_PER_SECOND || '250', 10),
+  audioMaxSeconds: parseInt(process.env.AUDIO_MAX_SECONDS || '60', 10),
+
   // MCP defaults
   mcpTimeoutMs: parseInt(process.env.MCP_TIMEOUT_MS || '60000', 10),
   defaultMcpBearerToken: process.env.DEFAULT_MCP_BEARER_TOKEN || '',

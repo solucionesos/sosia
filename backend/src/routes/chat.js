@@ -1,10 +1,12 @@
-import { Router } from 'express';
+import crypto from 'node:crypto';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isQuotaExceeded } from '../utils/billing.js';
 import { runOdooAgentTurn, clearEphemeralSession } from '../services/agentService.js';
 import { recordTokenUsage } from '../services/tokenService.js';
+import { transcribeAudioBuffer } from '../services/audioService.js';
 
 const router = Router();
 
@@ -277,6 +279,80 @@ router.post('/stream', requireAuth, async (req, res) => {
     if (!res.writableEnded) res.end();
   }
 });
+
+router.post(
+  '/transcribe',
+  requireAuth,
+  express.raw({
+    type: ['audio/*', 'application/octet-stream'],
+    limit: '4mb',
+  }),
+  async (req, res) => {
+    try {
+      if (isQuotaExceeded(req.tenant.total_tokens, req.tenant.token_limit)) {
+        const used = Number(req.tenant.total_tokens).toLocaleString('es-CO');
+        const limit = Number(req.tenant.token_limit).toLocaleString('es-CO');
+        return res.status(429).json({
+          success: false,
+          message: `⚠️ Has alcanzado el 100% del límite mensual de tu plan (${used} / ${limit} tokens). Solicita una recarga para continuar usando el dictado por voz.`,
+        });
+      }
+
+      const audioBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (audioBuffer.length < 200) {
+        return res.status(400).json({
+          success: false,
+          message: 'El audio grabado es demasiado corto o está vacío. Intenta dictar nuevamente.',
+        });
+      }
+
+      const sessionId = String(req.headers['x-session-id'] || 'voice-session').slice(0, 120);
+      const durationSec = Number(req.headers['x-audio-duration'] || 1);
+      const rawTargetId = Number(req.headers['x-target-tenant-id'] || 0);
+      const targetTenantId = Number.isInteger(rawTargetId) && rawTargetId > 0 ? rawTargetId : undefined;
+
+      const resolved = await resolveTargetTenant(req.tenant, targetTenantId);
+      const targetTenant = resolved.targetTenant || req.tenant;
+
+      const result = await transcribeAudioBuffer({
+        buffer: audioBuffer,
+        mimeType: req.headers['content-type'] || 'audio/webm',
+        durationSec,
+        companyName: targetTenant.company_name,
+      });
+
+      const tokenStats = await recordTokenUsage({
+        tenant: req.tenant,
+        auditCompanyName: targetTenant.company_name,
+        sessionId,
+        executionId: `voice-${crypto.randomUUID()}`,
+        userMessage: `[Voz ${result.durationSec}s] ${result.text || '(sin texto detectado)'}`,
+        llmModel: result.model,
+        llmIterations: 1,
+        toolCallsCount: 0,
+        promptTokens: result.promptTokens,
+        completionTokens: result.completionTokens,
+        totalTokens: result.totalTokens,
+        durationMs: result.durationMs,
+      });
+
+      return res.json({
+        success: true,
+        text: result.text,
+        model: result.model,
+        duration_sec: result.durationSec,
+        duration_ms: result.durationMs,
+        usage: tokenStats,
+      });
+    } catch (err) {
+      console.error(`[Voice] Error for ${req.tenant?.username}:`, err.message);
+      return res.status(502).json({
+        success: false,
+        message: `No se pudo transcribir el audio: ${err.message}`,
+      });
+    }
+  }
+);
 
 router.delete('/session/:sessionId', requireAuth, (req, res) => {
   clearEphemeralSession(req.tenant.username, String(req.params.sessionId || ''));
