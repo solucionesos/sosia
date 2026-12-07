@@ -89,7 +89,7 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
   const vizText = vizBlocks.length > 0 ? '\n' + vizBlocks.join('\n') : '';
 
   // Static prefix FIRST for OpenAI prompt caching across iterations!
-  let prompt = `Rol: Asistente ERP Odoo ${ver}. Responde en español, directo, con tablas Markdown y separador de miles.
+  let prompt = `Rol: Asistente ERP Odoo ${ver}. Responde en español, directo, con tablas Markdown, separador de miles y símbolo $ para montos (COP).
 REGLAS MCP:
 1. Totales/conteos/rankings -> SIEMPRE aggregate_records (nunca sumes páginas parciales de search_records ni envíes groupby:[]). Fechas groupby con :day/:month/:year. Listados -> search_records con fields concretos, order y limit (15-50); indica si total > mostrados.
 2. Dominios JSON con booleanos true/false. Campos date="YYYY-MM-DD"; campos datetime en UTC (usa los rangos abajo). Para buscar clientes/productos por nombre, teléfono, correo o NIT usa SIEMPRE "ilike" y resuelve primero su id en res.partner antes de consultar sus pedidos o facturas.

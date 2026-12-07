@@ -178,6 +178,9 @@ export async function runOdooAgentTurn({
     if (!finalReply) {
       finalReply =
         '⚠️ Se alcanzó el límite máximo de iteraciones al consultar Odoo. Intenta especificar un rango de fechas o filtro más concreto.';
+    } else {
+      // Guard against occasional gpt-4o-mini currency symbol hallucinations (e.g. ₦ Naira instead of $ COP)
+      finalReply = finalReply.replace(/\u20A6/g, '$');
     }
 
     // Fallback token estimation if the LLM provider (e.g. local LM Studio) omitted usage stats
