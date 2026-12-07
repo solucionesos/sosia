@@ -3,7 +3,16 @@ import { renderMarkdown } from '../lib/markdown.js';
 import { ChartBlock } from './ChartBlock.jsx';
 import { MapBlock } from './MapBlock.jsx';
 
-const VIZ_BLOCK_REGEX = /```(sos-chart|sos-map)[^\n{]*[\r\n\s]*([\s\S]*?)```/g;
+const VIZ_BLOCK_REGEX = /```(sos-chart|sos-map|json)[^\n{]*[\r\n\s]*([\s\S]*?)```/gi;
+
+function sanitizeVizJson(rawBody) {
+  const start = rawBody.indexOf('{');
+  const end = rawBody.lastIndexOf('}');
+  let candidate = start !== -1 && end > start ? rawBody.slice(start, end + 1) : rawBody;
+  // Recover gracefully if an LLM added trailing ellipsis like `}, ...]`
+  candidate = candidate.replace(/,\s*\.\.\.\s*([\]}])/g, '$1');
+  return candidate;
+}
 
 export function RichMessageRenderer({ content }) {
   const segments = useMemo(() => {
@@ -18,14 +27,17 @@ export function RichMessageRenderer({ content }) {
         parts.push({ kind: 'markdown', text: text.slice(lastIndex, match.index) });
       }
 
-      const blockType = match[1];
-      const rawBody = match[2].trim();
-      const start = rawBody.indexOf('{');
-      const end = rawBody.lastIndexOf('}');
-      const rawJson = start !== -1 && end > start ? rawBody.slice(start, end + 1) : rawBody;
+      const rawTag = match[1].toLowerCase();
+      const rawJson = sanitizeVizJson(match[2].trim());
       try {
         const spec = JSON.parse(rawJson);
-        parts.push({ kind: blockType, spec });
+        if (rawTag === 'sos-chart' || (rawTag === 'json' && Array.isArray(spec?.labels) && Array.isArray(spec?.datasets))) {
+          parts.push({ kind: 'sos-chart', spec });
+        } else if (rawTag === 'sos-map' || (rawTag === 'json' && Array.isArray(spec?.markers))) {
+          parts.push({ kind: 'sos-map', spec });
+        } else {
+          parts.push({ kind: 'markdown', text: match[0] });
+        }
       } catch {
         parts.push({ kind: 'markdown', text: match[0] });
       }
