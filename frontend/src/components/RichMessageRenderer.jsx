@@ -11,6 +11,17 @@ function sanitizeVizJson(rawBody) {
   let candidate = start !== -1 && end > start ? rawBody.slice(start, end + 1) : rawBody;
   // Recover gracefully if an LLM added trailing ellipsis like `}, ...]`
   candidate = candidate.replace(/,\s*\.\.\.\s*([\]}])/g, '$1');
+  // Recover gracefully if an LLM wrote unquoted currency values like `"value":$1.178.871`
+  candidate = candidate.replace(/([:[,]\s*)\$\s*([0-9][0-9.,]*)/g, (_m, prefix, numStr) => {
+    let cleaned = numStr;
+    if ((cleaned.match(/\./g) || []).length > 1 || (cleaned.includes('.') && cleaned.includes(','))) {
+      cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+    } else if (cleaned.includes(',')) {
+      cleaned = cleaned.replace(',', '.');
+    }
+    const parsed = Number(cleaned);
+    return `${prefix}${Number.isFinite(parsed) ? parsed : 0}`;
+  });
   return candidate;
 }
 

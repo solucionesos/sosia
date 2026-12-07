@@ -71,7 +71,7 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
   const vizBlocks = [];
   if (hasChartIntent(userMessage)) {
     vizBlocks.push(
-      `GRÁFICA: la interfaz SÍ renderiza gráficas interactivas automáticamente con este bloque exacto (NUNCA digas que no puedes generar gráficas, usa \`\`\`sos-chart y NO \`\`\`json, JSON completo sin "..."):
+      `GRÁFICA: la interfaz SÍ renderiza gráficas interactivas automáticamente con este bloque exacto (NUNCA digas que no puedes generar gráficas, usa \`\`\`sos-chart y NO \`\`\`json, JSON completo sin "...", números en data SIN $ ni puntos de miles):
 \`\`\`sos-chart
 {"type":"bar","title":"...","subtitle":"...","labels":[...],"datasets":[{"label":"...","data":[nums]}],"unit":"COP"}
 \`\`\`
@@ -80,7 +80,7 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
   }
   if (hasMapIntent(userMessage)) {
     vizBlocks.push(
-      `MAPA: la interfaz SÍ renderiza mapas interactivos automáticamente (geocodifica ciudades si lat/lng=0). Consulta city,country_id,partner_latitude,partner_longitude y emite este bloque exacto (NUNCA digas que no puedes generar mapas, usa \`\`\`sos-map y NO \`\`\`json, JSON completo sin "..." con máx 20 markers):
+      `MAPA: la interfaz SÍ renderiza mapas interactivos automáticamente (geocodifica ciudades si lat/lng=0). Consulta city,country_id,partner_latitude,partner_longitude y emite este bloque exacto (NUNCA digas que no puedes generar mapas, usa \`\`\`sos-map y NO \`\`\`json, JSON completo sin "..." con máx 20 markers, campo value numérico puro SIN $):
 \`\`\`sos-map
 {"title":"...","markers":[{"name":"...","city":"...","country":"Colombia","lat":0,"lng":0,"value":0,"label":"...","detail":"..."}]}
 \`\`\``
