@@ -3,6 +3,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { config } from '../config.js';
 import {
+  buildRelaxedSearchDomain,
   extractInvalidFieldFromError,
   normalizeOpenAiToolSchema,
   sanitizeMcpToolArgs,
@@ -189,6 +190,23 @@ export async function createTenantMcpSession(tenant) {
           config.mcpTimeoutMs,
           `MCP retry callTool(${name})`
         );
+      }
+
+      // Smart zero-result fuzzy fallback: if search_records returned 0 rows on a multi-word name
+      // or strict customer_rank filter, retry once with word-level ilike clauses.
+      if (name === 'search_records' && !result?.isError && isEmptySearchResult(result)) {
+        const relaxedDomain = buildRelaxedSearchDomain(sanitizedArgs.model, sanitizedArgs.domain);
+        if (relaxedDomain) {
+          const fallbackArgs = { ...sanitizedArgs, domain: relaxedDomain };
+          const fallbackRes = await withTimeout(
+            client.callTool({ name, arguments: fallbackArgs }),
+            config.mcpTimeoutMs,
+            `MCP fuzzy fallback(${name})`
+          ).catch(() => null);
+          if (fallbackRes && !fallbackRes.isError && !isEmptySearchResult(fallbackRes)) {
+            result = fallbackRes;
+          }
+        }
       }
 
       return formatMcpToolResult(name, sanitizedArgs, result, verNum);
@@ -384,6 +402,17 @@ function formatMcpToolResult(toolName, args, result, verNum) {
   }
 
   return extractTextContent(result);
+}
+
+function isEmptySearchResult(result) {
+  const sc = result?.structuredContent;
+  if (sc && typeof sc === 'object') {
+    if (Array.isArray(sc.records)) return sc.records.length === 0;
+    if (typeof sc.count === 'number') return sc.count === 0;
+    if (typeof sc.total_count === 'number') return sc.total_count === 0;
+  }
+  const txt = extractTextContent(result);
+  return /\b0\s+records?\b/i.test(txt) || /no records found/i.test(txt);
 }
 
 function extractTextContent(result) {

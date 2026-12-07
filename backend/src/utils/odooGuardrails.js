@@ -26,6 +26,99 @@ const OPERATOR_MAP = {
   'NOT IN': 'not in',
 };
 
+const HUMAN_NAME_MODELS = new Set([
+  'res.partner',
+  'product.product',
+  'product.template',
+  'project.project',
+  'project.task',
+  'hr.employee',
+  'crm.team',
+  'res.users',
+  'res.country',
+  'res.country.state',
+]);
+
+/**
+ * Turns a phone number or NIT/VAT into a format-agnostic SQL ILIKE wildcard pattern
+ * (e.g. "3144339213" -> "3%1%4%4%3%3%9%2%1%3") so Odoo matches "+57 314 4339213",
+ * "(314) 433-9213", "93.137.425-4", etc. regardless of spaces, dashes, dots, or country prefix.
+ */
+export function buildDigitWildcardPattern(rawVal, { isPhone = false } = {}) {
+  const str = String(rawVal || '').trim();
+  if (!str) return null;
+  if (str.includes('%')) return str;
+
+  const base = !isPhone && str.includes('-') ? str.split('-')[0] : str;
+  let digits = base.replace(/\D/g, '');
+
+  if (isPhone) {
+    // Strip Colombian country code (+57) when full 12-digit mobile is provided
+    if (digits.length >= 12 && digits.startsWith('57')) {
+      digits = digits.slice(2);
+    }
+    if (digits.length < 6) return null;
+  } else if (digits.length < 5) {
+    return null;
+  }
+
+  return digits.split('').join('%');
+}
+
+/**
+ * Builds a relaxed fuzzy search domain when an initial search_records returns 0 rows:
+ * - Splits multi-word name phrases into separate word-level `ilike` clauses (handles extra spaces & inverted order).
+ * - Drops `customer_rank`/`supplier_rank` filters on res.partner in case the contact has rank = 0.
+ * Returns null if no relaxation applies.
+ */
+export function buildRelaxedSearchDomain(model, domain) {
+  if (!Array.isArray(domain) || domain.length === 0) return null;
+  const relaxed = [];
+  let changed = false;
+
+  for (const item of domain) {
+    if (!Array.isArray(item) || item.length !== 3) {
+      relaxed.push(item);
+      continue;
+    }
+
+    const [field, op, val] = item;
+
+    if (model === 'res.partner' && (field === 'customer_rank' || field === 'supplier_rank')) {
+      changed = true;
+      continue;
+    }
+
+    const isNameField =
+      field === 'name' ||
+      field === 'display_name' ||
+      field.endsWith('.name') ||
+      (field === 'partner_id' && typeof val === 'string');
+
+    if (isNameField && (op === 'ilike' || op === 'like' || op === '=') && typeof val === 'string') {
+      const tokens = val
+        .trim()
+        .split(/\s+/)
+        .map((t) => t.replace(/^%+|%+$/g, ''))
+        .filter((t) => t.length >= 2)
+        .slice(0, 4);
+
+      if (tokens.length >= 2) {
+        const targetField = field === 'partner_id' ? 'partner_id.name' : field;
+        for (const tok of tokens) {
+          relaxed.push([targetField, 'ilike', tok]);
+        }
+        changed = true;
+        continue;
+      }
+    }
+
+    relaxed.push(item);
+  }
+
+  return changed ? relaxed : null;
+}
+
 /**
  * Flattens JSON Schema union types (e.g. ["array", "string", "null"]) into clean
  * single-type schemas compatible with all OpenAI/LM Studio/Ollama tool-calling engines.
@@ -357,6 +450,54 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
       if ((op === '=' && val === true) || (op === '!=' && val === false)) {
         result.push(['state', 'in', ['1_done', '1_canceled']]);
         continue;
+      }
+    }
+
+    // 5. Smart format-agnostic search for phone/mobile, NIT/VAT, emails, and human names
+    if ((op === '=' || op === 'ilike' || op === 'like') && typeof val === 'string' && val.trim().length > 0) {
+      const isPhoneField =
+        field === 'phone' || field === 'mobile' || field.endsWith('.phone') || field.endsWith('.mobile');
+      if (isPhoneField) {
+        const pattern = buildDigitWildcardPattern(val, { isPhone: true });
+        if (pattern) {
+          const alreadyHasOtherPhoneField =
+            model === 'res.partner' &&
+            parsed.some(
+              (c) =>
+                Array.isArray(c) &&
+                ((field === 'phone' && c[0] === 'mobile') || (field === 'mobile' && c[0] === 'phone'))
+            );
+          if (model === 'res.partner' && (field === 'phone' || field === 'mobile') && !alreadyHasOtherPhoneField) {
+            result.push('|', ['phone', 'ilike', pattern], ['mobile', 'ilike', pattern]);
+          } else {
+            result.push([translateFieldName(model, field, verNum), 'ilike', pattern]);
+          }
+          continue;
+        }
+      }
+
+      const isVatField = field === 'vat' || field.endsWith('.vat');
+      if (isVatField) {
+        const pattern = buildDigitWildcardPattern(val, { isPhone: false });
+        if (pattern) {
+          result.push([translateFieldName(model, field, verNum), 'ilike', pattern]);
+          continue;
+        }
+      }
+
+      if (op === '=') {
+        if (field === 'email' || field.endsWith('.email')) {
+          op = 'ilike';
+        } else if (field === 'partner_id') {
+          field = 'partner_id.name';
+          op = 'ilike';
+        } else if (
+          field === 'display_name' ||
+          field.endsWith('.name') ||
+          (field === 'name' && HUMAN_NAME_MODELS.has(model))
+        ) {
+          op = 'ilike';
+        }
       }
     }
 

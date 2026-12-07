@@ -12,8 +12,9 @@ export const ODOO_MODULES = [
       'nit', 'rut', 'cedula', 'telefono', 'correo', 'ciudad', 'mapa', 'geograf', 'tercero',
     ],
     buildRules: () =>
-      `[CONTACTOS res.partner] fields: id,name,vat,email,phone,city,country_id,is_company,customer_rank,supplier_rank,user_id,active.
-- Clientes:[["active","=",true],["customer_rank",">",0]] | Proveedores:[["active","=",true],["supplier_rank",">",0]] | NIT:["vat","ilike","NUM_SIN_DV"].
+      `[CONTACTOS res.partner] fields: id,name,vat,email,phone,mobile,city,country_id,is_company,customer_rank,supplier_rank,user_id,active.
+- Buscar por nombre/teléfono/correo/NIT: usa SIEMPRE "ilike" (NUNCA "="). Para consultar pedidos/facturas de un cliente por nombre o teléfono: 1) busca primero su id en res.partner (sin exigir customer_rank si buscas por nombre/teléfono); 2) luego consulta sale.order/account.move con ["partner_id","=",ID].
+- Listados generales: Clientes:[["active","=",true],["customer_rank",">",0]] | Proveedores:[["active","=",true],["supplier_rank",">",0]] | NIT:["vat","ilike","NUM_SIN_DV"].
 - PROHIBIDO credit/debit (store=False) y PROHIBIDO customer_rank:sum (es frecuencia, NO conteo). Contar clientes/ciudad: aggregate_records en res.partner groupby=["city"] SIN aggregates. Cartera/ventas por ciudad: 1) aggregate_records account.move groupby=["partner_id"] aggregates=["amount_total_signed:sum"]; 2) search_records res.partner por IDs con city,country_id.`,
   },
 

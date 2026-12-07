@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildDigitWildcardPattern,
+  buildRelaxedSearchDomain,
   computeOdooDateContext,
   extractInvalidFieldFromError,
   normalizeDomainForVersion,
@@ -272,5 +274,48 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     assert.match(pb15, /"ref":"\.\.\."/);
     assert.match(pb18, /"memo":"\.\.\."/);
     assert.match(pb18, /action_invoice_sent/);
+  });
+
+  it('normalizes phone, mobile, NIT/VAT, email, and human names into format-agnostic ilike filters', () => {
+    assert.equal(buildDigitWildcardPattern('3144339213', { isPhone: true }), '3%1%4%4%3%3%9%2%1%3');
+    assert.equal(buildDigitWildcardPattern('+57 314 433-9213', { isPhone: true }), '3%1%4%4%3%3%9%2%1%3');
+    assert.equal(buildDigitWildcardPattern('93.137.425-4', { isPhone: false }), '9%3%1%3%7%4%2%5');
+
+    // Phone search expands across BOTH phone and mobile with digit wildcards
+    const phoneDom = normalizeDomainForVersion('res.partner', [['phone', '=', '3144339213']], 15);
+    assert.deepEqual(phoneDom, [
+      '|',
+      ['phone', 'ilike', '3%1%4%4%3%3%9%2%1%3'],
+      ['mobile', 'ilike', '3%1%4%4%3%3%9%2%1%3'],
+    ]);
+
+    // Name, email, and NIT auto-convert '=' to 'ilike'
+    const partnerDom = normalizeDomainForVersion(
+      'res.partner',
+      [
+        ['name', '=', 'Leonardo Rojas Ortiz'],
+        ['email', '=', 'leonardo.rojas3457@correo.policia.gov.co'],
+        ['vat', '=', '93.137.425-4'],
+      ],
+      15
+    );
+    assert.deepEqual(partnerDom, [
+      ['name', 'ilike', 'Leonardo Rojas Ortiz'],
+      ['email', 'ilike', 'leonardo.rojas3457@correo.policia.gov.co'],
+      ['vat', 'ilike', '9%3%1%3%7%4%2%5'],
+    ]);
+
+    // Relaxed fallback splits multi-word name and drops customer_rank
+    const relaxed = buildRelaxedSearchDomain('res.partner', [
+      ['name', 'ilike', 'Leonardo Rojas Ortiz'],
+      ['customer_rank', '>', 0],
+      ['active', '=', true],
+    ]);
+    assert.deepEqual(relaxed, [
+      ['name', 'ilike', 'Leonardo'],
+      ['name', 'ilike', 'Rojas'],
+      ['name', 'ilike', 'Ortiz'],
+      ['active', '=', true],
+    ]);
   });
 });
