@@ -520,8 +520,13 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
     }
 
     // 5. Smart format-agnostic search for phone/mobile, NIT/VAT, emails, and human names (single OR multi-value `in`)
-    if (op === 'in' && Array.isArray(val) && val.length > 0 && val.every((v) => typeof v === 'string')) {
-      const cleanVals = val.map((v) => v.trim()).filter(Boolean);
+    if (
+      op === 'in' &&
+      Array.isArray(val) &&
+      val.length > 0 &&
+      val.every((v) => typeof v === 'string' || typeof v === 'number')
+    ) {
+      const cleanVals = val.map((v) => String(v).trim()).filter(Boolean);
       const isPhoneField =
         field === 'phone' || field === 'mobile' || field.endsWith('.phone') || field.endsWith('.mobile');
       if (isPhoneField && cleanVals.length > 0) {
@@ -581,11 +586,16 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
       }
     }
 
-    if ((op === '=' || op === 'ilike' || op === 'like') && typeof val === 'string' && val.trim().length > 0) {
+    if (
+      (op === '=' || op === 'ilike' || op === 'like') &&
+      (typeof val === 'string' || typeof val === 'number') &&
+      String(val).trim().length > 0
+    ) {
+      const strVal = String(val).trim();
       const isPhoneField =
         field === 'phone' || field === 'mobile' || field.endsWith('.phone') || field.endsWith('.mobile');
       if (isPhoneField) {
-        const pattern = buildDigitWildcardPattern(val, { isPhone: true });
+        const pattern = buildDigitWildcardPattern(strVal, { isPhone: true });
         if (pattern) {
           const alreadyHasOtherPhoneField =
             model === 'res.partner' &&
@@ -605,14 +615,14 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
 
       const isVatField = field === 'vat' || field.endsWith('.vat');
       if (isVatField) {
-        const pattern = buildDigitWildcardPattern(val, { isPhone: false });
+        const pattern = buildDigitWildcardPattern(strVal, { isPhone: false });
         if (pattern) {
           result.push([translateFieldName(model, field, verNum), 'ilike', pattern]);
           continue;
         }
       }
 
-      if (op === '=') {
+      if (op === '=' && typeof val === 'string') {
         if (field === 'email' || field.endsWith('.email')) {
           op = 'ilike';
         } else if (field === 'partner_id') {
