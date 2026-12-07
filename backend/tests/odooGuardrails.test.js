@@ -317,5 +317,37 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
       ['name', 'ilike', 'Ortiz'],
       ['active', '=', true],
     ]);
+
+    // Multi-value `in` on phone expands to valid Polish-notation OR tree across phone + mobile
+    const multiPhoneDom = normalizeDomainForVersion(
+      'res.partner',
+      [['phone', 'in', ['3105460628', '3144339213']]],
+      15
+    );
+    assert.deepEqual(multiPhoneDom, [
+      '|',
+      '|',
+      '|',
+      ['phone', 'ilike', '3%1%0%5%4%6%0%6%2%8'],
+      ['mobile', 'ilike', '3%1%0%5%4%6%0%6%2%8'],
+      ['phone', 'ilike', '3%1%4%4%3%3%9%2%1%3'],
+      ['mobile', 'ilike', '3%1%4%4%3%3%9%2%1%3'],
+    ]);
+
+    // Broken Polish notation (single '|' with 3 phone filters) is repaired automatically
+    const brokenOrDom = normalizeDomainForVersion(
+      'res.partner',
+      [
+        '|',
+        ['phone', 'ilike', '3105460628'],
+        ['phone', 'ilike', '3144339213'],
+        ['phone', 'ilike', '3217594394'],
+      ],
+      15
+    );
+    const orCount = brokenOrDom.filter((x) => x === '|').length;
+    const leafCount = brokenOrDom.filter((x) => Array.isArray(x)).length;
+    assert.equal(leafCount, 6);
+    assert.equal(orCount, 5);
   });
 });

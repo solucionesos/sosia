@@ -65,6 +65,51 @@ export function buildDigitWildcardPattern(rawVal, { isPhone = false } = {}) {
   return digits.split('').join('%');
 }
 
+function pushOrLeaves(target, leaves) {
+  if (!Array.isArray(leaves) || leaves.length === 0) return;
+  for (let i = 0; i < leaves.length - 1; i++) {
+    target.push('|');
+  }
+  for (const leaf of leaves) {
+    target.push(leaf);
+  }
+}
+
+/**
+ * Repairs domains where an LLM listed multiple phone/mobile or VAT filters with
+ * missing or insufficient '|' Polish-notation operators (e.g. ['|', P1, P2, P3] -> (P1|P2)&P3).
+ */
+function repairInsufficientOrOperators(clauses) {
+  if (!Array.isArray(clauses) || clauses.length < 2) return clauses;
+  if (clauses.some((c) => c === '&' || c === '!')) return clauses;
+
+  const orCount = clauses.filter((c) => c === '|').length;
+  const leaves = clauses.filter((c) => Array.isArray(c) && c.length === 3);
+  if (leaves.length < 2) return clauses;
+
+  const isPhoneLeaf = (c) => c[0] === 'phone' || c[0] === 'mobile' || c[0].endsWith('.phone') || c[0].endsWith('.mobile');
+  const isVatLeaf = (c) => c[0] === 'vat' || c[0].endsWith('.vat');
+
+  const phoneLeaves = leaves.filter(isPhoneLeaf);
+  const vatLeaves = leaves.filter(isVatLeaf);
+
+  if (phoneLeaves.length >= 2 && orCount < phoneLeaves.length - 1) {
+    const otherLeaves = leaves.filter((c) => !isPhoneLeaf(c));
+    const repaired = [...otherLeaves];
+    pushOrLeaves(repaired, phoneLeaves);
+    return repaired;
+  }
+
+  if (vatLeaves.length >= 2 && orCount < vatLeaves.length - 1) {
+    const otherLeaves = leaves.filter((c) => !isVatLeaf(c));
+    const repaired = [...otherLeaves];
+    pushOrLeaves(repaired, vatLeaves);
+    return repaired;
+  }
+
+  return clauses;
+}
+
 /**
  * Builds a relaxed fuzzy search domain when an initial search_records returns 0 rows:
  * - Splits multi-word name phrases into separate word-level `ilike` clauses (handles extra spaces & inverted order).
@@ -453,7 +498,68 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
       }
     }
 
-    // 5. Smart format-agnostic search for phone/mobile, NIT/VAT, emails, and human names
+    // 5. Smart format-agnostic search for phone/mobile, NIT/VAT, emails, and human names (single OR multi-value `in`)
+    if (op === 'in' && Array.isArray(val) && val.length > 0 && val.every((v) => typeof v === 'string')) {
+      const cleanVals = val.map((v) => v.trim()).filter(Boolean);
+      const isPhoneField =
+        field === 'phone' || field === 'mobile' || field.endsWith('.phone') || field.endsWith('.mobile');
+      if (isPhoneField && cleanVals.length > 0) {
+        const patterns = cleanVals
+          .map((v) => buildDigitWildcardPattern(v, { isPhone: true }))
+          .filter(Boolean);
+        if (patterns.length > 0) {
+          const alreadyHasOtherPhoneField =
+            model === 'res.partner' &&
+            parsed.some(
+              (c) =>
+                Array.isArray(c) &&
+                ((field === 'phone' && c[0] === 'mobile') || (field === 'mobile' && c[0] === 'phone'))
+            );
+          const leaves = [];
+          const translated = translateFieldName(model, field, verNum);
+          for (const pat of patterns) {
+            if (model === 'res.partner' && (field === 'phone' || field === 'mobile') && !alreadyHasOtherPhoneField) {
+              leaves.push(['phone', 'ilike', pat], ['mobile', 'ilike', pat]);
+            } else {
+              leaves.push([translated, 'ilike', pat]);
+            }
+          }
+          pushOrLeaves(result, leaves);
+          continue;
+        }
+      }
+
+      const isVatField = field === 'vat' || field.endsWith('.vat');
+      if (isVatField && cleanVals.length > 0) {
+        const patterns = cleanVals
+          .map((v) => buildDigitWildcardPattern(v, { isPhone: false }))
+          .filter(Boolean);
+        if (patterns.length > 0) {
+          const translated = translateFieldName(model, field, verNum);
+          pushOrLeaves(
+            result,
+            patterns.map((pat) => [translated, 'ilike', pat])
+          );
+          continue;
+        }
+      }
+
+      const isHumanTextField =
+        field === 'email' ||
+        field.endsWith('.email') ||
+        field === 'display_name' ||
+        field.endsWith('.name') ||
+        (field === 'name' && HUMAN_NAME_MODELS.has(model));
+      if (isHumanTextField && cleanVals.length > 0) {
+        const translated = translateFieldName(model, field, verNum);
+        pushOrLeaves(
+          result,
+          cleanVals.map((v) => [translated, 'ilike', v])
+        );
+        continue;
+      }
+    }
+
     if ((op === '=' || op === 'ilike' || op === 'like') && typeof val === 'string' && val.trim().length > 0) {
       const isPhoneField =
         field === 'phone' || field === 'mobile' || field.endsWith('.phone') || field.endsWith('.mobile');
@@ -505,7 +611,7 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
     result.push([translatedField, op, val]);
   }
 
-  return result;
+  return repairInsufficientOrOperators(result);
 }
 
 /**
