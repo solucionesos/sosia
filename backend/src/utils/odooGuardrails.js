@@ -121,6 +121,13 @@ export function buildRelaxedSearchDomain(model, domain) {
   const relaxed = [];
   let changed = false;
 
+  // For account.move filtered by a specific partner_id: if the LLM guessed only 'in_invoice'
+  // (e.g. Spanish "pendientes por pagar" on a customer) or only 'out_invoice' and got 0 rows,
+  // expand move_type to ['out_invoice', 'in_invoice'] so pending customer/vendor invoices are never missed.
+  const hasPartnerFilter =
+    model === 'account.move' &&
+    domain.some((c) => Array.isArray(c) && (c[0] === 'partner_id' || c[0] === 'commercial_partner_id'));
+
   for (const item of domain) {
     if (!Array.isArray(item) || item.length !== 3) {
       relaxed.push(item);
@@ -128,6 +135,20 @@ export function buildRelaxedSearchDomain(model, domain) {
     }
 
     const [field, op, val] = item;
+
+    if (hasPartnerFilter && field === 'move_type') {
+      const isOnlyIn =
+        (op === '=' && val === 'in_invoice') ||
+        (op === 'in' && Array.isArray(val) && val.length === 1 && val[0] === 'in_invoice');
+      const isOnlyOut =
+        (op === '=' && val === 'out_invoice') ||
+        (op === 'in' && Array.isArray(val) && val.length === 1 && val[0] === 'out_invoice');
+      if (isOnlyIn || isOnlyOut) {
+        relaxed.push(['move_type', 'in', ['out_invoice', 'in_invoice']]);
+        changed = true;
+        continue;
+      }
+    }
 
     if (model === 'res.partner' && (field === 'customer_rank' || field === 'supplier_rank')) {
       changed = true;

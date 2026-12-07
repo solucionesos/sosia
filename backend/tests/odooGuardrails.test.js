@@ -349,5 +349,19 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     const leafCount = brokenOrDom.filter((x) => Array.isArray(x)).length;
     assert.equal(leafCount, 6);
     assert.equal(orCount, 5);
+
+    // Relaxed fallback on account.move for a specific partner expands in_invoice -> ['out_invoice', 'in_invoice']
+    const relaxedMove = buildRelaxedSearchDomain('account.move', [
+      ['partner_id', 'in', [6671]],
+      ['move_type', '=', 'in_invoice'],
+      ['state', '=', 'posted'],
+      ['payment_state', 'in', ['not_paid', 'partial']],
+    ]);
+    assert.deepEqual(relaxedMove, [
+      ['partner_id', 'in', [6671]],
+      ['move_type', 'in', ['out_invoice', 'in_invoice']],
+      ['state', '=', 'posted'],
+      ['payment_state', 'in', ['not_paid', 'partial']],
+    ]);
   });
 });
