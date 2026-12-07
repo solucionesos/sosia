@@ -35,7 +35,298 @@ ChartJS.register(
   Filler
 );
 
-const VIZ_BLOCK_REGEX = /```(sos-chart|sos-map)[^\n{]*[\r\n\s]*([\s\S]*?)```/g;
+const VIZ_BLOCK_REGEX = /```(sos-chart|sos-map|json)[^\n{]*[\r\n\s]*([\s\S]*?)```/gi;
+
+const KNOWN_MAP_PLACES = {
+  bogota: [4.711, -74.0721],
+  medellin: [6.2442, -75.5812],
+  cali: [3.4516, -76.532],
+  barranquilla: [10.9685, -74.7813],
+  cartagena: [10.391, -75.4794],
+  'cartagena de indias': [10.391, -75.4794],
+  bucaramanga: [7.1193, -73.1227],
+  pereira: [4.8087, -75.6906],
+  manizales: [5.0689, -75.5174],
+  'santa marta': [11.2408, -74.199],
+  cucuta: [7.8891, -72.4967],
+  ibague: [4.4389, -75.2322],
+  villavicencio: [4.142, -73.6266],
+  pasto: [1.2136, -77.2811],
+  monteria: [8.7479, -75.8814],
+  neiva: [2.9273, -75.2819],
+  armenia: [4.5339, -75.6811],
+  popayan: [2.4448, -76.6147],
+  tunja: [5.5353, -73.3678],
+  valledupar: [10.4631, -73.2532],
+  sincelejo: [9.3047, -75.3978],
+  envigado: [6.1759, -75.5917],
+  itagui: [6.1846, -75.5991],
+  sabaneta: [6.1515, -75.6166],
+  yumbo: [3.5823, -76.4915],
+  garzon: [2.1959, -75.6278],
+  espinal: [4.1492, -74.8843],
+  chia: [4.8588, -74.0587],
+  soacha: [4.5794, -74.2168],
+  floridablanca: [7.0622, -73.0864],
+  palmira: [3.5394, -76.3036],
+  colombia: [4.5709, -74.2973],
+  mexico: [19.4326, -99.1332],
+  madrid: [40.4168, -3.7038],
+  miami: [25.7617, -80.1918],
+  lima: [-12.0464, -77.0428],
+  quito: [-0.1807, -78.4678],
+  panama: [8.9824, -79.5199],
+};
+
+function normalizeMapPlace(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(d\.?\s*c\.?)\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function latLngToWorldPx(lat, lng, zoom) {
+  const clampedLat = Math.max(-85, Math.min(85, lat));
+  const latRad = (clampedLat * Math.PI) / 180;
+  const scale = 256 * Math.pow(2, zoom);
+  const x = ((lng + 180) / 360) * scale;
+  const y = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * scale;
+  return { x, y };
+}
+
+function loadCorsImage(url, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => {
+      img.onload = null;
+      img.onerror = null;
+      resolve(null);
+    }, timeoutMs);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+async function resolveMapMarkersForPdf(rawMarkers) {
+  const out = [];
+  for (const m of rawMarkers) {
+    let lat = Number(m?.lat);
+    let lng = Number(m?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+      const candidates = [m?.city, m?.state, m?.country];
+      let found = null;
+      for (const c of candidates) {
+        const norm = normalizeMapPlace(c);
+        if (norm && KNOWN_MAP_PLACES[norm]) {
+          found = KNOWN_MAP_PLACES[norm];
+          break;
+        }
+      }
+      if (!found && m?.city) {
+        try {
+          const q = [m.city, m.country || 'Colombia'].filter(Boolean).join(', ');
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 2500);
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
+            { headers: { Accept: 'application/json' }, signal: ctrl.signal }
+          );
+          clearTimeout(t);
+          const data = await res.json();
+          if (Array.isArray(data) && data[0]) {
+            found = [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+          }
+        } catch {
+          // ignore network timeout
+        }
+      }
+      if (!found) {
+        found = KNOWN_MAP_PLACES.colombia;
+      }
+      const jitterLat = ((out.length % 5) - 2) * 0.008;
+      const jitterLng = (((out.length * 3) % 5) - 2) * 0.008;
+      lat = found[0] + jitterLat;
+      lng = found[1] + jitterLng;
+    }
+    out.push({ ...m, lat, lng });
+  }
+  return out;
+}
+
+async function renderMapSpecToJpeg(spec) {
+  if (typeof document === 'undefined' || !spec) return null;
+  const rawMarkers = Array.isArray(spec.markers) ? spec.markers : [];
+  if (rawMarkers.length === 0) return null;
+
+  const markers = await resolveMapMarkersForPdf(rawMarkers);
+  const pxWidth = 1040;
+  const headerH = 54;
+  const mapH = 500;
+  const pxHeight = headerH + mapH;
+
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const m of markers) {
+    if (m.lat < minLat) minLat = m.lat;
+    if (m.lat > maxLat) maxLat = m.lat;
+    if (m.lng < minLng) minLng = m.lng;
+    if (m.lng > maxLng) maxLng = m.lng;
+  }
+
+  const centerLat = (minLat + maxLat) / 2;
+  const centerLng = (minLng + maxLng) / 2;
+
+  let zoom = markers.length === 1 ? 11 : 6;
+  if (markers.length > 1) {
+    for (let z = 12; z >= 4; z--) {
+      const p1 = latLngToWorldPx(maxLat, minLng, z);
+      const p2 = latLngToWorldPx(minLat, maxLng, z);
+      const spanX = Math.abs(p2.x - p1.x);
+      const spanY = Math.abs(p2.y - p1.y);
+      if (spanX <= pxWidth * 0.78 && spanY <= mapH * 0.76) {
+        zoom = z;
+        break;
+      }
+      zoom = z;
+    }
+  }
+
+  const centerPx = latLngToWorldPx(centerLat, centerLng, zoom);
+  const topLeftX = centerPx.x - pxWidth / 2;
+  const topLeftY = centerPx.y - mapH / 2;
+
+  const minTileX = Math.floor(topLeftX / 256);
+  const maxTileX = Math.floor((topLeftX + pxWidth) / 256);
+  const minTileY = Math.floor(topLeftY / 256);
+  const maxTileY = Math.floor((topLeftY + mapH) / 256);
+  const maxTileIndex = Math.pow(2, zoom);
+
+  const tileJobs = [];
+  for (let tx = minTileX; tx <= maxTileX; tx++) {
+    for (let ty = minTileY; ty <= maxTileY; ty++) {
+      if (ty < 0 || ty >= maxTileIndex) continue;
+      const wrappedTx = ((tx % maxTileIndex) + maxTileIndex) % maxTileIndex;
+      const url = `https://tile.openstreetmap.org/${zoom}/${wrappedTx}/${ty}.png`;
+      tileJobs.push(
+        loadCorsImage(url, 4000).then((img) => ({
+          img,
+          dx: tx * 256 - topLeftX,
+          dy: headerH + (ty * 256 - topLeftY),
+        }))
+      );
+    }
+  }
+  const tiles = await Promise.all(tileJobs);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = pxWidth;
+  canvas.height = pxHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Background + subtle fallback ocean/land tint
+  ctx.fillStyle = '#e8f0f7';
+  ctx.fillRect(0, 0, pxWidth, pxHeight);
+
+  // Clip map region & draw OSM tiles
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, headerH, pxWidth, mapH);
+  ctx.clip();
+
+  for (const t of tiles) {
+    if (t.img) {
+      try {
+        ctx.drawImage(t.img, t.dx, t.dy, 256, 256);
+      } catch {
+        // ignore tainted tile
+      }
+    }
+  }
+
+  // Draw numbered SOS markers on top of map
+  markers.forEach((m, idx) => {
+    const pt = latLngToWorldPx(m.lat, m.lng, zoom);
+    const sx = pt.x - topLeftX;
+    const sy = headerH + (pt.y - topLeftY);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(sx, sy + 2, 14, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+    ctx.fillStyle = '#E17726';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12px Helvetica, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(idx + 1), sx, sy + 0.5);
+    ctx.restore();
+  });
+
+  // Attribution badge
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+  ctx.fillRect(pxWidth - 210, pxHeight - 22, 206, 18);
+  ctx.fillStyle = '#475569';
+  ctx.font = '11px Helvetica, Arial, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('© OpenStreetMap contributors', pxWidth - 8, pxHeight - 13);
+  ctx.restore();
+
+  // Header bar
+  ctx.fillStyle = '#51344d';
+  ctx.fillRect(0, 0, pxWidth, headerH);
+  ctx.fillStyle = '#E17726';
+  ctx.fillRect(0, headerH - 3, pxWidth, 3);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 19px Helvetica, Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(spec.title || 'Mapa Geográfico', 18, 22);
+  ctx.fillStyle = '#dfd6dd';
+  ctx.font = '12px Helvetica, Arial, sans-serif';
+  ctx.fillText(`${markers.length} ubicación(es) mapeada(s)`, 18, 41);
+
+  // Outer border
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, pxWidth - 2, pxHeight - 2);
+
+  try {
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.93);
+    const base64 = dataUrl.split(',')[1];
+    if (!base64) return null;
+    return {
+      bytes: base64ToUint8Array(base64),
+      width: pxWidth,
+      height: pxHeight,
+    };
+  } catch {
+    return null;
+  }
+}
 
 const PDF_CHART_PALETTE = [
   '#E17726', // Naranja SOS
@@ -79,14 +370,21 @@ function splitRichSegments(text) {
     if (match.index > lastIndex) {
       parts.push({ kind: 'markdown', text: source.slice(lastIndex, match.index) });
     }
-    const blockType = match[1];
+    const rawTag = match[1].toLowerCase();
     const rawBody = match[2].trim();
     const start = rawBody.indexOf('{');
     const end = rawBody.lastIndexOf('}');
-    const rawJson = start !== -1 && end > start ? rawBody.slice(start, end + 1) : rawBody;
+    let rawJson = start !== -1 && end > start ? rawBody.slice(start, end + 1) : rawBody;
+    rawJson = rawJson.replace(/,\s*\.\.\.\s*([\]}])/g, '$1');
     try {
       const spec = JSON.parse(rawJson);
-      parts.push({ kind: blockType, spec });
+      if (rawTag === 'sos-chart' || (rawTag === 'json' && Array.isArray(spec?.labels) && Array.isArray(spec?.datasets))) {
+        parts.push({ kind: 'sos-chart', spec });
+      } else if (rawTag === 'sos-map' || (rawTag === 'json' && Array.isArray(spec?.markers))) {
+        parts.push({ kind: 'sos-map', spec });
+      } else {
+        parts.push({ kind: 'markdown', text: match[0] });
+      }
     } catch {
       parts.push({ kind: 'markdown', text: match[0] });
     }
@@ -288,7 +586,7 @@ export function downloadChatTxt(session, history) {
 /**
  * Native client-side vector PDF generator (zero external dependencies, supports Markdown tables).
  */
-export function downloadChatPdf(session, history) {
+export async function downloadChatPdf(session, history) {
   if (!session || history.length === 0) return;
 
   function toPdfText(str) {
@@ -536,18 +834,23 @@ export function downloadChatPdf(session, history) {
         }
       } else if (seg.kind === 'sos-map') {
         flushTableBuffer();
-        const markers = Array.isArray(seg.spec?.markers) ? seg.spec.markers : [];
-        if (seg.spec?.title) {
-          renderMarkdownLines(`### Mapa: ${seg.spec.title}`);
+        try {
+          const mapImg = await renderMapSpecToJpeg(seg.spec);
+          if (mapImg) {
+            addImageBlock(mapImg);
+          }
+        } catch {
+          // fallback to table below
         }
+        const markers = Array.isArray(seg.spec?.markers) ? seg.spec.markers : [];
         if (markers.length > 0) {
-          tableBuffer.push('| Ubicacion | Ciudad / Pais | Valor | Detalle |');
-          tableBuffer.push('|---|---|---|---|');
-          for (const m of markers) {
+          tableBuffer.push('| # | Ubicacion | Ciudad / Pais | Valor | Detalle |');
+          tableBuffer.push('|---|---|---|---|---|');
+          markers.forEach((m, idx) => {
             const loc = [m.city, m.country].filter(Boolean).join(', ') || '-';
             const val = m.label || (m.value != null ? String(m.value) : '-');
-            tableBuffer.push(`| ${m.name || '-'} | ${loc} | ${val} | ${m.detail || '-'} |`);
-          }
+            tableBuffer.push(`| ${idx + 1} | ${m.name || '-'} | ${loc} | ${val} | ${m.detail || '-'} |`);
+          });
           flushTableBuffer();
         }
       } else {
