@@ -12,8 +12,8 @@ function sanitizeVizJson(rawBody) {
   // Recover gracefully if an LLM added trailing ellipsis like `}, ...]`
   candidate = candidate.replace(/,\s*\.\.\.\s*([\]}])/g, '$1');
   // Recover gracefully if an LLM wrote unquoted currency values like `"value":$1.178.871`
-  candidate = candidate.replace(/([:[,]\s*)\$\s*([0-9][0-9.,]*)/g, (_m, prefix, numStr) => {
-    let cleaned = numStr;
+  candidate = candidate.replace(/([:[,]\s*)\$\s*([0-9][0-9.,_]*)/g, (_m, prefix, numStr) => {
+    let cleaned = numStr.replace(/_/g, '');
     if ((cleaned.match(/\./g) || []).length > 1 || (cleaned.includes('.') && cleaned.includes(','))) {
       cleaned = cleaned.replace(/\./g, '').replace(',', '.');
     } else if (cleaned.includes(',')) {
@@ -22,6 +22,12 @@ function sanitizeVizJson(rawBody) {
     const parsed = Number(cleaned);
     return `${prefix}${Number.isFinite(parsed) ? parsed : 0}`;
   });
+  // Recover gracefully if an LLM used Python/JS underscore numeric separators like `4_615_000`
+  candidate = candidate.replace(/([:[,]\s*)(-?\d+(?:_\d+)+(?:\.\d+)?)/g, (_m, prefix, numStr) => {
+    return `${prefix}${numStr.replace(/_/g, '')}`;
+  });
+  // Strip trailing commas before ] or }
+  candidate = candidate.replace(/,\s*([\]}])/g, '$1');
   return candidate;
 }
 

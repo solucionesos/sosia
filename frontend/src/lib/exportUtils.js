@@ -376,8 +376,8 @@ function splitRichSegments(text) {
     const end = rawBody.lastIndexOf('}');
     let rawJson = start !== -1 && end > start ? rawBody.slice(start, end + 1) : rawBody;
     rawJson = rawJson.replace(/,\s*\.\.\.\s*([\]}])/g, '$1');
-    rawJson = rawJson.replace(/([:[,]\s*)\$\s*([0-9][0-9.,]*)/g, (_m, prefix, numStr) => {
-      let cleaned = numStr;
+    rawJson = rawJson.replace(/([:[,]\s*)\$\s*([0-9][0-9.,_]*)/g, (_m, prefix, numStr) => {
+      let cleaned = numStr.replace(/_/g, '');
       if ((cleaned.match(/\./g) || []).length > 1 || (cleaned.includes('.') && cleaned.includes(','))) {
         cleaned = cleaned.replace(/\./g, '').replace(',', '.');
       } else if (cleaned.includes(',')) {
@@ -386,6 +386,10 @@ function splitRichSegments(text) {
       const parsed = Number(cleaned);
       return `${prefix}${Number.isFinite(parsed) ? parsed : 0}`;
     });
+    rawJson = rawJson.replace(/([:[,]\s*)(-?\d+(?:_\d+)+(?:\.\d+)?)/g, (_m, prefix, numStr) => {
+      return `${prefix}${numStr.replace(/_/g, '')}`;
+    });
+    rawJson = rawJson.replace(/,\s*([\]}])/g, '$1');
     try {
       const spec = JSON.parse(rawJson);
       if (rawTag === 'sos-chart' || (rawTag === 'json' && Array.isArray(spec?.labels) && Array.isArray(spec?.datasets))) {

@@ -71,7 +71,7 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
   const vizBlocks = [];
   if (hasChartIntent(userMessage)) {
     vizBlocks.push(
-      `GRÁFICA: la interfaz SÍ renderiza gráficas interactivas automáticamente con este bloque exacto (NUNCA digas que no puedes generar gráficas, usa \`\`\`sos-chart y NO \`\`\`json, JSON completo sin "...", números en data SIN $ ni puntos de miles):
+      `GRÁFICA: la interfaz SÍ renderiza gráficas interactivas automáticamente con este bloque exacto (NUNCA digas que no puedes generar gráficas, usa \`\`\`sos-chart y NO \`\`\`json, JSON completo sin "...", números en data SIN $, SIN guiones bajos _ ni puntos de miles, ej. 4615000):
 \`\`\`sos-chart
 {"type":"bar","title":"...","subtitle":"...","labels":[...],"datasets":[{"label":"...","data":[nums]}],"unit":"COP"}
 \`\`\`
