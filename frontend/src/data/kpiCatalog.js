@@ -16,9 +16,19 @@ export const KPI_ROLES = [
           'Muéstrame una gráfica de línea con la facturación mensual neta del año actual.',
       },
       {
-        title: 'Liquidez: cartera por cobrar vs. por pagar',
+        title: 'Cartera por cobrar y edades (30/60/90+ días)',
         prompt:
-          '¿Cuánto tenemos pendiente por cobrar a clientes (cartera total y vencida) vs. pendiente por pagar a proveedores?',
+          '¿Cuánto nos deben hoy en total los clientes y cuánto de esa cartera ya está vencida? Clasifica la cartera vencida por edades (1-30 días, 31-60 días, 61-90 días y más de 90 días) en tabla y gráfica de barras.',
+      },
+      {
+        title: 'Ingresos recibidos ayer y hoy',
+        prompt:
+          '¿Qué ingresos (recibos de caja / pagos de clientes) entraron ayer y hoy? Muéstralos con fecha, cliente, diario/banco y monto total por moneda.',
+      },
+      {
+        title: 'Gastos y costos disparados vs. promedio',
+        prompt:
+          '¿Qué gastos o costos (facturas de proveedores) se dispararon este mes frente al promedio mensual de los últimos 3 meses? Muestra los mayores incrementos por proveedor y porcentaje de variación.',
       },
       {
         title: 'Mapa de clientes y ventas por ciudad',
@@ -38,9 +48,24 @@ export const KPI_ROLES = [
     description: 'Cartera vencida, tesorería, impuestos y envío DIAN',
     kpis: [
       {
-        title: 'Top 15 clientes con cartera vencida',
+        title: 'Pagos obligatorios que vencen hoy y esta semana',
         prompt:
-          'Lista el top 15 de clientes con facturas de venta vencidas, indicando monto adeudado y fecha de vencimiento.',
+          '¿Qué pagos obligatorios a proveedores (facturas de compra abiertas) vencen hoy y en los próximos 7 días? Ordénalos por fecha de vencimiento indicando proveedor, factura y saldo pendiente.',
+      },
+      {
+        title: 'Deuda a proveedores: vencidos y por vencer',
+        prompt:
+          '¿A qué proveedores les debemos hoy? Separa las facturas vencidas de las que están por vencer, mostrando proveedor, saldo pendiente por moneda y fecha de vencimiento más próxima.',
+      },
+      {
+        title: 'Top 15 clientes morosos para llamar hoy',
+        prompt:
+          '¿Quiénes son los 15 clientes con mayor saldo vencido a los que hay que llamar hoy? Incluye saldo vencido, factura/fecha de vencimiento más antigua y su teléfono/correo de contacto.',
+      },
+      {
+        title: 'Facturas electrónicas de ayer (estado DIAN)',
+        prompt:
+          '¿Todas las facturas electrónicas de venta de ayer fueron emitidas, enviadas y aceptadas correctamente (DIAN / EDI)? Lista las facturas de ayer con su estado contable, envío por correo y estado electrónico/DIAN si aplica.',
       },
       {
         title: 'Facturas publicadas sin enviar por correo',
@@ -91,9 +116,19 @@ export const KPI_ROLES = [
           'Lista las órdenes de venta confirmadas cuyo estado de facturación está pendiente por facturar.',
       },
       {
-        title: 'Top 10 productos más vendidos',
+        title: 'Clientes morosos con nuevos pedidos abiertos',
         prompt:
-          'Genera una tabla y gráfica de barras horizontales con el top 10 de productos más vendidos este mes en monto y cantidad.',
+          '¿Hay algún cliente con facturas vencidas (moroso) intentando hacer un nuevo pedido o con cotización/pedido reciente abierto? Cruza clientes con cartera vencida contra pedidos recientes en borrador, enviados o confirmados para alertar antes de despachar.',
+      },
+      {
+        title: 'Clientes frecuentes que dejaron de comprar',
+        prompt:
+          '¿Qué clientes frecuentes (con al menos 2 compras en los últimos 6 meses) dejaron de comprarnos en los últimos 45 días? Indica su última fecha de compra y total histórico reciente.',
+      },
+      {
+        title: 'Productos de mayor movimiento vs. sin rotación',
+        prompt:
+          '¿Qué productos o servicios se están moviendo más este mes (top 10 en monto y cantidad con gráfica horizontal) y cuáles productos que se vendían en los últimos 3 meses dejaron de rotar (0 ventas en los últimos 30 días)?',
       },
     ],
   },
@@ -109,14 +144,14 @@ export const KPI_ROLES = [
           'Muéstrame el top 20 de productos con mayor stock disponible en ubicaciones internas y su cantidad reservada.',
       },
       {
-        title: 'Alertas de stock bajo (≤ 5 unidades)',
+        title: 'Alta rotación agotados o bajo stock mínimo',
         prompt:
-          '¿Qué productos almacenables en ubicaciones internas tienen stock disponible igual o menor a 5 unidades?',
+          '¿Qué productos de alta rotación (con ventas recientes) están agotados o por debajo del stock mínimo (≤ 5 unidades disponibles en ubicaciones internas)?',
       },
       {
-        title: 'Despachos y recepciones pendientes',
+        title: 'Pedidos pendientes por despachar o atrasados',
         prompt:
-          '¿Cuántas entregas a clientes y recepciones de compra están pendientes o atrasadas respecto a su fecha programada?',
+          '¿Qué pedidos de clientes están pendientes por despachar o tienen retraso en entrega respecto a su fecha programada? Incluye cliente, documento origen, fecha programada y estado.',
       },
       {
         title: 'Órdenes de compra por recibir o facturar',
