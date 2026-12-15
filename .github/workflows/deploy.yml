@@ -1,0 +1,101 @@
+name: Test & Deploy SoSIA + Tactica IA
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Servidor destino a desplegar'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - sos
+          - tactica
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Backend Tests & Dual-Brand Frontend Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Run backend unit tests
+        run: node --test backend/tests/*.test.js
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci || npm install
+
+      - name: Build Soluciones Open Source frontend (VITE_BRAND=sos)
+        working-directory: frontend
+        env:
+          VITE_BRAND: sos
+        run: npm run build
+
+      - name: Build Tactica Web frontend (VITE_BRAND=tactica)
+        working-directory: frontend
+        env:
+          VITE_BRAND: tactica
+        run: npm run build
+
+  deploy-sos:
+    name: Deploy Soluciones Open Source (cloud.solucionesos.com)
+    needs: test
+    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'sos'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SOS_SSH_HOST }}
+          username: ${{ secrets.SOS_SSH_USER }}
+          password: ${{ secrets.SOS_SSH_PASSWORD }}
+          command_timeout: 10m
+          script: |
+            set -e
+            cd /home/ubuntu/docker/sosia
+            git fetch origin main
+            git reset --hard origin/main
+            if [ -f docker-compose.sos.yml ]; then
+              sudo -n docker compose -f docker-compose.sos.yml up -d --build backend frontend
+            else
+              sudo -n docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build backend frontend
+            fi
+            sudo -n docker ps --filter name=sosia --format '{{.Names}} | {{.Status}}'
+
+  deploy-tactica:
+    name: Deploy Tactica Web (cloud.tacticaweb.com.co)
+    needs: test
+    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'tactica'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.TACTICA_SSH_HOST }}
+          username: ${{ secrets.TACTICA_SSH_USER }}
+          key: ${{ secrets.TACTICA_SSH_KEY }}
+          command_timeout: 10m
+          script: |
+            set -e
+            cd /home/ubuntu/docker/tactica_ia
+            git fetch origin main
+            git reset --hard origin/main
+            sudo -n docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build backend frontend
+            sudo -n docker ps --filter name=tactica-ia --format '{{.Names}} | {{.Status}}'
