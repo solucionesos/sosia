@@ -37,12 +37,13 @@ export const ODOO_MODULES = [
           : `["account_type","in",["asset_receivable","liability_payable"]]`;
 
       return `[FACTURACIÓN account.move / account.move.line]
-- account.move (invoice_date,invoice_date_due son date YYYY-MM-DD): id,name,move_type,state,payment_state,partner_id,currency_id,company_currency_id,invoice_date,invoice_date_due,invoice_origin,ref,invoice_user_id,amount_untaxed,amount_tax,amount_total,amount_residual,amount_untaxed_signed,amount_total_signed,amount_residual_signed,is_move_sent.
+- account.move (invoice_date,invoice_date_due son date YYYY-MM-DD): id,name,move_type,state,payment_state,partner_id,currency_id,company_currency_id,invoice_date,invoice_date_due,invoice_origin,ref,invoice_user_id,amount_untaxed,amount_tax,amount_total,amount_residual,amount_untaxed_signed,amount_tax_signed,amount_total_signed,amount_residual_signed,is_move_sent.
 - SIEMPRE state="posted" (salvo borrador/cancel) y move_type: out_invoice(venta), out_refund(NC venta), in_invoice(compra), in_refund(NC compra). NUNCA mezclar "entry".
-- Monedas: amount_total/amount_residual están en currency_id (moneda del documento); amount_untaxed_signed/amount_total_signed/amount_residual_signed están en company_currency_id (moneda base de la compañía). En instancias multimoneda incluye currency_id al listar o agrupa por currency_id.
-- Facturación neta (facturas - NC): aggregate_records move_type in ["out_invoice","out_refund"] usando amount_untaxed_signed:sum, amount_total_signed:sum, amount_residual_signed:sum.
-- Pendientes cobro/pago: payment_state in ["not_paid","partial","in_payment"] (+ invoice_date_due < HOY para mora). Si consultas facturas "pendientes por pagar" de un contacto específico (partner_id), usa move_type in ["out_invoice","in_invoice"] (en español "por pagar" suele referirse a lo que el cliente debe pagar) y NO filtres por fecha si piden "todas". Correo enviado: is_move_sent (bool).
-- account.move.line ítems: ${invLineDom}. CxC/CxP abiertos: ${recFilter},["parent_state","=","posted"],["reconciled","=",false].`;
+- Monedas (CRÍTICO): amount_untaxed/amount_tax/amount_total/amount_residual están en currency_id (moneda del documento); amount_untaxed_signed/amount_tax_signed/amount_total_signed/amount_residual_signed están en company_currency_id (moneda base). PROHIBIDO mezclar campos *_signed con campos sin _signed en la misma tabla/fila: usa TODOS *_signed (etiquetados en moneda base) o TODOS sin _signed agrupados por currency_id.
+- Facturación neta (facturas - NC): aggregate_records en account.move con invoice_date en el periodo, state="posted", move_type in ["out_invoice","out_refund"] usando amount_untaxed_signed:sum, amount_tax_signed:sum, amount_total_signed:sum (todo en moneda base).
+- Cartera CxC/CxP (total y vencida): usa SIEMPRE account.move (NO account.move.line) con state="posted", payment_state in ["not_paid","partial","in_payment"], move_type="out_invoice"(CxC) o "in_invoice"(CxP) (+ invoice_date_due < HOY para vencida), sumando amount_residual_signed:sum (en moneda base) o amount_residual:sum agrupado por currency_id. Si consultas "pendientes por pagar" de un contacto específico (partner_id), usa move_type in ["out_invoice","in_invoice"] y NO filtres por fecha si piden "todas".
+- Facturas publicadas sin enviar por correo: state="posted", move_type="out_invoice", is_move_sent=false (+ filtro invoice_date del periodo).
+- account.move.line ítems: ${invLineDom}.`;
     },
   },
 

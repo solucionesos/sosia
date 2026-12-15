@@ -563,11 +563,22 @@ function checkModelAccessPreflight(toolName, args, enabledModelsMap) {
  */
 function formatMcpToolResult(toolName, args, result, verNum) {
   if (result?.isError) {
+    const errMsg = extractTextContent(result) || 'Error desconocido en herramienta MCP';
+    if (args?.model === 'account.analytic.line' && /Invalid field.*project_id/i.test(errMsg)) {
+      return JSON.stringify({
+        error: true,
+        code: 'TIMESHEET_MODULE_NOT_INSTALLED',
+        tool: toolName,
+        model: 'account.analytic.line',
+        message:
+          'El módulo Hojas de Horas (hr_timesheet) NO está instalado en este Odoo (account.analytic.line no tiene el campo project_id). No existen registros de horas trabajadas en proyectos/tareas; informa esto directamente al usuario sin reintentar más consultas.',
+      });
+    }
     return JSON.stringify({
       error: true,
       tool: toolName,
       model: args?.model || null,
-      message: extractTextContent(result) || 'Error desconocido en herramienta MCP',
+      message: errMsg,
     });
   }
 

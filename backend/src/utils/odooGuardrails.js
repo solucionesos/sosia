@@ -781,6 +781,39 @@ export function sanitizeMcpToolArgs(
         args.groupby = [...args.groupby, 'currency_id'];
       }
     }
+
+    // Odoo 19 formatted_read_group requires `order` terms to match an exact aggregate (e.g. `price_subtotal:sum desc`)
+    // or an exact groupby spec (e.g. `invoice_date:month asc`). Auto-rewrite bare field names to prevent retry loops!
+    if (verNum >= 19 && typeof args.order === 'string' && args.order.trim() !== '') {
+      const validGroupby = new Set(args.groupby || []);
+      const validAggs = Array.isArray(args.aggregates) ? args.aggregates : [];
+      const fixedClauses = [];
+      for (const rawClause of args.order.split(',')) {
+        const parts = rawClause.trim().split(/\s+/);
+        const term = parts[0];
+        const dir = parts[1] ? parts[1].toLowerCase() : '';
+        if (!term) continue;
+
+        if (validGroupby.has(term) || validAggs.includes(term)) {
+          fixedClauses.push(dir ? `${term} ${dir}` : term);
+          continue;
+        }
+        const matchedAgg = validAggs.find((a) => a.startsWith(`${term}:`));
+        if (matchedAgg) {
+          fixedClauses.push(dir ? `${matchedAgg} ${dir}` : matchedAgg);
+          continue;
+        }
+        const matchedGroup = (args.groupby || []).find((g) => g.startsWith(`${term}:`));
+        if (matchedGroup) {
+          fixedClauses.push(dir ? `${matchedGroup} ${dir}` : matchedGroup);
+        }
+      }
+      if (fixedClauses.length > 0) {
+        args.order = fixedClauses.join(', ');
+      } else {
+        delete args.order;
+      }
+    }
   }
 
   // 6. create_record / update_record values translation & ORM command normalization

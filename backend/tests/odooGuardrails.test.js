@@ -364,13 +364,19 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
       ['payment_state', 'in', ['not_paid', 'partial']],
     ]);
 
-    // Odoo 19 aggregate_records auto-injects '__count' (whereas Odoo <= 18 strips it)
+    // Odoo 19 aggregate_records auto-injects '__count' AND rewrites bare order terms to `:sum`
     const agg19 = sanitizeMcpToolArgs(
       'aggregate_records',
-      { model: 'sale.order', groupby: ['state'], aggregates: ['amount_total:sum'] },
+      {
+        model: 'sale.order',
+        groupby: ['state', 'date_order:month'],
+        aggregates: ['amount_total:sum'],
+        order: 'amount_total desc, date_order asc',
+      },
       { verNum: 19, isMultiCurrency: true }
     );
     assert.deepEqual(agg19.aggregates, ['__count', 'amount_total:sum']);
-    assert.deepEqual(agg19.groupby, ['state', 'currency_id']);
+    assert.deepEqual(agg19.groupby, ['state', 'date_order:month', 'currency_id']);
+    assert.equal(agg19.order, 'amount_total:sum desc, date_order:month asc');
   });
 });
