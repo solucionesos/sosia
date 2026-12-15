@@ -156,6 +156,7 @@ export async function createTenantMcpSession(tenant) {
       const sanitizedArgs = sanitizeMcpToolArgs(name, rawArgs, {
         verNum,
         enabledModelsMap: meta.enabledModelsMap,
+        isMultiCurrency: Boolean(meta.isMultiCurrency),
       });
 
       // Pre-flight permission & model enablement guard

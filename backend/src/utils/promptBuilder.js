@@ -107,7 +107,7 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
 REGLAS MCP:
 1. Totales/conteos/rankings -> SIEMPRE aggregate_records (nunca sumes páginas parciales de search_records ni envíes groupby:[]). Fechas groupby con :day/:month/:year. Listados -> search_records con fields concretos, order y limit (15-50); indica si total > mostrados.
 2. Dominios JSON con booleanos true/false. Campos date="YYYY-MM-DD"; campos datetime en UTC (usa los rangos abajo). Para buscar clientes/productos por nombre, teléfono, correo o NIT usa SIEMPRE "ilike" y resuelve primero su id en res.partner antes de consultar sus pedidos o facturas.
-3. NO llames get_fields salvo para campos x_* desconocidos. Si un modelo no está en MCP HABILITADO, usa alternativa contable si existe e indica qué modelo/permiso activar.
+3. NO llames get_fields salvo para campos x_* desconocidos. Los campos many2one (user_id, partner_id, currency_id, product_id) ya devuelven [ID, "Nombre"]; usa SIEMPRE ese nombre exacto y NUNCA busques un user_id en res.partner (sus IDs no coinciden). Si un modelo no está en MCP HABILITADO, usa alternativa contable si existe e indica qué modelo/permiso activar.
 ${moduleDocs}${actionsBlock}${vizText}
 
 CONTEXTO ACTUAL:

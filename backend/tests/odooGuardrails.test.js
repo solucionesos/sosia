@@ -368,8 +368,9 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     const agg19 = sanitizeMcpToolArgs(
       'aggregate_records',
       { model: 'sale.order', groupby: ['state'], aggregates: ['amount_total:sum'] },
-      { verNum: 19 }
+      { verNum: 19, isMultiCurrency: true }
     );
     assert.deepEqual(agg19.aggregates, ['__count', 'amount_total:sum']);
+    assert.deepEqual(agg19.groupby, ['state', 'currency_id']);
   });
 });

@@ -648,7 +648,11 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
 /**
  * Sanitizes MCP tool arguments before sending to Odoo MCP server.
  */
-export function sanitizeMcpToolArgs(toolName, rawArgs, { verNum = 18, enabledModelsMap = null } = {}) {
+export function sanitizeMcpToolArgs(
+  toolName,
+  rawArgs,
+  { verNum = 18, enabledModelsMap = null, isMultiCurrency = false } = {}
+) {
   const args = rawArgs && typeof rawArgs === 'object' ? { ...rawArgs } : {};
 
   // Strip null/undefined optional parameters so MCP server uses clean defaults
@@ -759,6 +763,22 @@ export function sanitizeMcpToolArgs(toolName, rawArgs, { verNum = 18, enabledMod
         delete args.aggregates;
       } else {
         args.aggregates = cleanedAggs;
+      }
+    }
+
+    if (Array.isArray(args.aggregates)) {
+      const hasMonetaryAgg = args.aggregates.some((a) =>
+        /^(amount_total|amount_untaxed|amount_tax|amount_residual|price_total|price_subtotal)(:|$)/.test(
+          String(a || '').trim()
+        )
+      );
+      if (
+        isMultiCurrency &&
+        hasMonetaryAgg &&
+        (model === 'sale.order' || model === 'purchase.order') &&
+        !args.groupby.includes('currency_id')
+      ) {
+        args.groupby = [...args.groupby, 'currency_id'];
       }
     }
   }
