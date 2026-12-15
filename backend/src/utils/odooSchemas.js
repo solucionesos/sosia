@@ -37,8 +37,9 @@ export const ODOO_MODULES = [
           : `["account_type","in",["asset_receivable","liability_payable"]]`;
 
       return `[FACTURACIÓN account.move / account.move.line]
-- account.move (invoice_date,invoice_date_due son date YYYY-MM-DD): id,name,move_type,state,payment_state,partner_id,invoice_date,invoice_date_due,invoice_origin,ref,invoice_user_id,amount_untaxed,amount_tax,amount_total,amount_residual,amount_untaxed_signed,amount_total_signed,amount_residual_signed,is_move_sent.
+- account.move (invoice_date,invoice_date_due son date YYYY-MM-DD): id,name,move_type,state,payment_state,partner_id,currency_id,company_currency_id,invoice_date,invoice_date_due,invoice_origin,ref,invoice_user_id,amount_untaxed,amount_tax,amount_total,amount_residual,amount_untaxed_signed,amount_total_signed,amount_residual_signed,is_move_sent.
 - SIEMPRE state="posted" (salvo borrador/cancel) y move_type: out_invoice(venta), out_refund(NC venta), in_invoice(compra), in_refund(NC compra). NUNCA mezclar "entry".
+- Monedas: amount_total/amount_residual están en currency_id (moneda del documento); amount_untaxed_signed/amount_total_signed/amount_residual_signed están en company_currency_id (moneda base de la compañía). En instancias multimoneda incluye currency_id al listar o agrupa por currency_id.
 - Facturación neta (facturas - NC): aggregate_records move_type in ["out_invoice","out_refund"] usando amount_untaxed_signed:sum, amount_total_signed:sum, amount_residual_signed:sum.
 - Pendientes cobro/pago: payment_state in ["not_paid","partial","in_payment"] (+ invoice_date_due < HOY para mora). Si consultas facturas "pendientes por pagar" de un contacto específico (partner_id), usa move_type in ["out_invoice","in_invoice"] (en español "por pagar" suele referirse a lo que el cliente debe pagar) y NO filtres por fecha si piden "todas". Correo enviado: is_move_sent (bool).
 - account.move.line ítems: ${invLineDom}. CxC/CxP abiertos: ${recFilter},["parent_state","=","posted"],["reconciled","=",false].`;
@@ -54,8 +55,8 @@ export const ODOO_MODULES = [
     ],
     buildRules: () =>
       `[VENTAS sale.order / sale.order.line]
-- sale.order (date_order datetime UTC): id,name,partner_id,user_id,team_id,date_order,amount_untaxed,amount_tax,amount_total,state,invoice_status.
-- Confirmadas: ["state","in",["sale","done"]] | Cotizaciones: ["state","in",["draft","sent"]] | invoice_status: "to invoice","invoiced","no". Si piden "todas" las cotizaciones/pedidos de un cliente, NO filtres por fecha ni excluyas estados.
+- sale.order (date_order datetime UTC): id,name,partner_id,user_id,team_id,currency_id,date_order,amount_untaxed,amount_tax,amount_total,state,invoice_status.
+- Confirmadas: ["state","in",["sale","done"]] | Cotizaciones: ["state","in",["draft","sent"]] | invoice_status: "to invoice","invoiced","no". Si piden "todas" las cotizaciones/pedidos de un cliente, NO filtres por fecha ni excluyas estados. Si hay varias monedas, incluye currency_id al listar y agrupa por currency_id al sumar amount_total.
 - sale.order.line: id,order_id,order_partner_id,salesman_id,product_id,name,product_uom_qty,qty_delivered,qty_invoiced,price_unit,price_subtotal,price_total,state. Filtra ["state","in",["sale","done"]],["display_type","=",false].`,
   },
 
@@ -68,7 +69,7 @@ export const ODOO_MODULES = [
     ],
     buildRules: () =>
       `[COMPRAS purchase.order / purchase.order.line]
-- purchase.order (date_order,date_approve datetime UTC): id,name,partner_id,partner_ref,user_id,date_order,date_approve,date_planned,amount_untaxed,amount_total,state,invoice_status,receipt_status.
+- purchase.order (date_order,date_approve datetime UTC): id,name,partner_id,partner_ref,user_id,currency_id,date_order,date_approve,date_planned,amount_untaxed,amount_total,state,invoice_status,receipt_status.
 - Confirmadas: ["state","in",["purchase","done"]] | receipt_status: pending/partial/full | invoice_status: to invoice/invoiced/no.
 - purchase.order.line: order_id,partner_id,product_id,name,product_qty,qty_received,qty_invoiced,price_unit,price_subtotal,state (display_type=false). Si no está en MCP, usa account.move move_type="in_invoice".`,
   },

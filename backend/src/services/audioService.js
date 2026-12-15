@@ -25,7 +25,7 @@ export async function transcribeAudioBuffer({
   });
 
   const { filename, mimeType: cleanMime } = resolveAudioFileInfo(mimeType);
-  const erpContextPrompt = `Dictado en español para asistente ERP Odoo${companyName ? ` de ${companyName}` : ''}: facturas, notas crédito, cotizaciones, pedidos de venta, cartera, pagos, DIAN, NIT, COP, proyectos, tareas, horas, inventario, manufactura.`;
+  const erpContextPrompt = `Dictado en español para asistente ERP Odoo${companyName ? ` de ${companyName}` : ''}: facturas, notas crédito, cotizaciones, pedidos de venta, cartera, pagos, DIAN, NIT, RNC, monedas (COP, USD, DOP, EUR), proyectos, tareas, horas, inventario, manufactura.`;
 
   const callModel = async (modelName) => {
     const file = await toFile(buffer, filename, { type: cleanMime });

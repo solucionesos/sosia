@@ -76,6 +76,9 @@ export async function runOdooAgentTurn({
     enabledModelsMap: mcpSession.meta?.enabledModelsMap || null,
     timeZone: mcpSession.meta?.timeZone || config.timezone,
     odooContextSummary: mcpSession.meta?.odooContextSummary || '',
+    currencySummary: mcpSession.meta?.currencySummary || '',
+    defaultCurrencyCode: mcpSession.meta?.defaultCurrencyCode || '',
+    isMultiCurrency: Boolean(mcpSession.meta?.isMultiCurrency),
     userMessage: recentTextContext,
   });
 

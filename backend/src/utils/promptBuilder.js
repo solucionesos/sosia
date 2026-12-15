@@ -29,6 +29,9 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
     enabledModelsMap = null,
     timeZone = 'America/Bogota',
     odooContextSummary = '',
+    currencySummary = '',
+    defaultCurrencyCode = '',
+    isMultiCurrency = false,
     userMessage = '',
   } = options;
 
@@ -43,6 +46,16 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
     `EMPRESA: "${companyName}" (Odoo ${ver}, ${odooUrl}) | Usuario: ${username}${odooContextSummary ? ` | ${odooContextSummary}` : ''}.`,
     `TIEMPO (${dates.timeZone}) ${dates.localNowStr}: HOY date="${dates.todayDate}" UTC=["${dates.todayUtcStart}","${dates.todayUtcEnd}"] | MES date=["${dates.monthStartDate}","${dates.monthEndDate}"] UTC=["${dates.monthUtcStart}","${dates.monthUtcEnd}"] | MES_ANT date=["${dates.prevMonthStartDate}","${dates.prevMonthEndDate}"] | AÑO date=["${dates.yearStartDate}","${dates.yearEndDate}"].`,
   ];
+
+  if (currencySummary) {
+    dynamicContextLines.push(
+      `MONEDAS: ${currencySummary}.${
+        isMultiCurrency
+          ? ' OBLIGATORIO: incluye currency_id en listados y agrupa por currency_id al sumar amount_total en sale.order/purchase.order (NUNCA sumes divisas distintas juntas sin convertir; en account.move usa *_signed para totales en moneda base o agrupa por currency_id).'
+          : ''
+      }`
+    );
+  }
 
   if (enabledModelsMap && enabledModelsMap.size > 0) {
     const badges = [];
@@ -68,28 +81,29 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
   const wantsAction = hasActionIntent(userMessage);
   const actionsBlock = wantsAction ? '\n' + buildOperationalPlaybooks(verNum, userMessage) : '';
 
+  const chartUnitExample = defaultCurrencyCode || 'USD';
   const vizBlocks = [];
   if (hasChartIntent(userMessage)) {
     vizBlocks.push(
       `GRÁFICA: la interfaz SÍ renderiza gráficas interactivas automáticamente con este bloque exacto (NUNCA digas que no puedes generar gráficas, usa \`\`\`sos-chart y NO \`\`\`json, JSON completo sin "...", números en data SIN $, SIN guiones bajos _ ni puntos de miles, ej. 4615000):
 \`\`\`sos-chart
-{"type":"bar","title":"...","subtitle":"...","labels":[...],"datasets":[{"label":"...","data":[nums]}],"unit":"COP"}
+{"type":"bar","title":"...","subtitle":"...","labels":[...],"datasets":[{"label":"...","data":[nums]}],"unit":"${chartUnitExample}"}
 \`\`\`
-(type: bar|horizontalBar|line|pie|doughnut; unit: "COP"|"h"|"").`
+(type: bar|horizontalBar|line|pie|doughnut; unit: moneda real de la instancia ej. "${chartUnitExample}"|"h"|"").`
     );
   }
   if (hasMapIntent(userMessage)) {
     vizBlocks.push(
       `MAPA: la interfaz SÍ renderiza mapas interactivos automáticamente (geocodifica ciudades si lat/lng=0). Consulta city,country_id,partner_latitude,partner_longitude y emite este bloque exacto (NUNCA digas que no puedes generar mapas, usa \`\`\`sos-map y NO \`\`\`json, JSON completo sin "..." con máx 20 markers, campo value numérico puro SIN $):
 \`\`\`sos-map
-{"title":"...","markers":[{"name":"...","city":"...","country":"Colombia","lat":0,"lng":0,"value":0,"label":"...","detail":"..."}]}
+{"title":"...","markers":[{"name":"...","city":"...","country":"...","lat":0,"lng":0,"value":0,"label":"...","detail":"..."}]}
 \`\`\``
     );
   }
   const vizText = vizBlocks.length > 0 ? '\n' + vizBlocks.join('\n') : '';
 
   // Static prefix FIRST for OpenAI prompt caching across iterations!
-  let prompt = `Rol: Asistente ERP Odoo ${ver}. Responde en español, directo, con tablas Markdown, separador de miles y símbolo $ para montos (COP).
+  let prompt = `Rol: Asistente ERP Odoo ${ver}. Responde en español, directo, con tablas Markdown, separador de miles y SIEMPRE la moneda real configurada en Odoo (NUNCA asumas COP si la instancia usa USD, DOP/RD$, EUR u otra divisa).
 REGLAS MCP:
 1. Totales/conteos/rankings -> SIEMPRE aggregate_records (nunca sumes páginas parciales de search_records ni envíes groupby:[]). Fechas groupby con :day/:month/:year. Listados -> search_records con fields concretos, order y limit (15-50); indica si total > mostrados.
 2. Dominios JSON con booleanos true/false. Campos date="YYYY-MM-DD"; campos datetime en UTC (usa los rangos abajo). Para buscar clientes/productos por nombre, teléfono, correo o NIT usa SIEMPRE "ilike" y resuelve primero su id en res.partner antes de consultar sus pedidos o facturas.

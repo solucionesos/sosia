@@ -231,6 +231,7 @@ async function getOrFetchTenantMeta(client, tenant, endpoint, toolNamesSet) {
   const enabledModelsMap = new Map();
   let timeZone = config.timezone || 'America/Bogota';
   let odooContextSummary = '';
+  let contextCurrencyHint = '';
 
   const promises = [];
 
@@ -271,6 +272,10 @@ async function getOrFetchTenantMeta(client, tenant, endpoint, toolNamesSet) {
           if (compMatch) {
             odooContextSummary = `Compañía activa en Odoo: ${compMatch[1].trim()}`;
           }
+          const curMatch = txt.match(/Currency:\s*([A-Z]{3})/i);
+          if (curMatch && curMatch[1]) {
+            contextCurrencyHint = curMatch[1].toUpperCase();
+          }
         })
         .catch(() => {})
     );
@@ -280,14 +285,198 @@ async function getOrFetchTenantMeta(client, tenant, endpoint, toolNamesSet) {
     await Promise.all(promises);
   }
 
+  // Auto-detect company base currency & active/used currencies (cached 5 min, 0 LLM tokens)
+  const currencyMeta = await detectTenantCurrencies(client, enabledModelsMap, toolNamesSet, contextCurrencyHint);
+
   const entry = {
     enabledModelsMap,
     timeZone,
     odooContextSummary,
+    ...currencyMeta,
     fetchedAt: Date.now(),
   };
   tenantMcpMetaCache.set(cacheKey, entry);
   return entry;
+}
+
+function extractMany2oneLabel(val) {
+  if (Array.isArray(val) && val.length >= 2) return String(val[1] || '').trim();
+  if (typeof val === 'string') return val.trim();
+  return '';
+}
+
+async function detectTenantCurrencies(client, enabledModelsMap, toolNamesSet, contextCurrencyHint = '') {
+  let defaultCurrencyCode = contextCurrencyHint || '';
+  const activeCurrenciesMap = new Map(); // code -> symbol (or '')
+
+  const canRead = (m) => {
+    if (!enabledModelsMap || enabledModelsMap.size === 0) return true;
+    const info = enabledModelsMap.get(m);
+    return Boolean(info && info.operations?.read !== false);
+  };
+
+  const jobs = [];
+
+  if (toolNamesSet.has('search_records') && canRead('res.company')) {
+    jobs.push(
+      withTimeout(
+        client.callTool({
+          name: 'search_records',
+          arguments: { model: 'res.company', domain: [], fields: ['id', 'name', 'currency_id'], limit: 5 },
+        }),
+        8000,
+        'MCP detect res.company currency'
+      )
+        .then((res) => {
+          const recs = res?.structuredContent?.records;
+          if (Array.isArray(recs) && recs.length > 0) {
+            for (const r of recs) {
+              const code = extractMany2oneLabel(r.currency_id).toUpperCase();
+              if (code && /^[A-Z]{3}$/.test(code)) {
+                if (!defaultCurrencyCode) defaultCurrencyCode = code;
+                if (!activeCurrenciesMap.has(code)) activeCurrenciesMap.set(code, '');
+              }
+            }
+          }
+        })
+        .catch(() => {})
+    );
+  }
+
+  if (toolNamesSet.has('search_records') && canRead('res.currency')) {
+    jobs.push(
+      withTimeout(
+        client.callTool({
+          name: 'search_records',
+          arguments: {
+            model: 'res.currency',
+            domain: [['active', '=', true]],
+            fields: ['id', 'name', 'symbol'],
+            limit: 15,
+          },
+        }),
+        8000,
+        'MCP detect res.currency active'
+      )
+        .then((res) => {
+          const recs = res?.structuredContent?.records;
+          if (Array.isArray(recs)) {
+            for (const r of recs) {
+              const code = String(r.name || '').trim().toUpperCase();
+              const sym = String(r.symbol || '').trim();
+              if (code && /^[A-Z]{3}$/.test(code)) {
+                activeCurrenciesMap.set(code, sym);
+              }
+            }
+          }
+        })
+        .catch(() => {})
+    );
+  }
+
+  if (jobs.length > 0) {
+    await Promise.all(jobs);
+  }
+
+  // Fallback when res.company / res.currency aren't enabled in MCP: inspect recent account.move / sale.order
+  if (!defaultCurrencyCode || activeCurrenciesMap.size === 0) {
+    const fallbackJobs = [];
+    if (toolNamesSet.has('search_records') && canRead('account.move')) {
+      fallbackJobs.push(
+        withTimeout(
+          client.callTool({
+            name: 'search_records',
+            arguments: {
+              model: 'account.move',
+              domain: [['state', '=', 'posted']],
+              fields: ['id', 'currency_id', 'company_currency_id'],
+              order: 'id desc',
+              limit: 5,
+            },
+          }),
+          8000,
+          'MCP fallback detect account.move currency'
+        )
+          .then((res) => {
+            const recs = res?.structuredContent?.records;
+            if (Array.isArray(recs)) {
+              for (const r of recs) {
+                const compCur = extractMany2oneLabel(r.company_currency_id).toUpperCase();
+                const docCur = extractMany2oneLabel(r.currency_id).toUpperCase();
+                if (compCur && /^[A-Z]{3}$/.test(compCur)) {
+                  if (!defaultCurrencyCode) defaultCurrencyCode = compCur;
+                  if (!activeCurrenciesMap.has(compCur)) activeCurrenciesMap.set(compCur, '');
+                }
+                if (docCur && /^[A-Z]{3}$/.test(docCur) && !activeCurrenciesMap.has(docCur)) {
+                  activeCurrenciesMap.set(docCur, '');
+                }
+              }
+            }
+          })
+          .catch(() => {})
+      );
+    }
+
+    if (toolNamesSet.has('aggregate_records') && canRead('sale.order')) {
+      fallbackJobs.push(
+        withTimeout(
+          client.callTool({
+            name: 'aggregate_records',
+            arguments: {
+              model: 'sale.order',
+              domain: [],
+              groupby: ['currency_id'],
+              limit: 10,
+            },
+          }),
+          8000,
+          'MCP fallback detect sale.order currencies'
+        )
+          .then((res) => {
+            const groups = res?.structuredContent?.groups;
+            if (Array.isArray(groups)) {
+              for (const g of groups) {
+                const code = extractMany2oneLabel(g.currency_id).toUpperCase();
+                if (code && /^[A-Z]{3}$/.test(code)) {
+                  if (!defaultCurrencyCode) defaultCurrencyCode = code;
+                  if (!activeCurrenciesMap.has(code)) activeCurrenciesMap.set(code, '');
+                }
+              }
+            }
+          })
+          .catch(() => {})
+      );
+    }
+
+    if (fallbackJobs.length > 0) {
+      await Promise.all(fallbackJobs);
+    }
+  }
+
+  const currenciesList = Array.from(activeCurrenciesMap.entries()).map(([code, sym]) =>
+    sym && sym !== code ? `${code} (${sym})` : code
+  );
+  if (!defaultCurrencyCode && activeCurrenciesMap.size === 1) {
+    defaultCurrencyCode = Array.from(activeCurrenciesMap.keys())[0];
+  }
+  const isMultiCurrency = activeCurrenciesMap.size > 1;
+
+  let currencySummary = '';
+  if (defaultCurrencyCode) {
+    const defSym = activeCurrenciesMap.get(defaultCurrencyCode);
+    const defLabel = defSym && defSym !== defaultCurrencyCode ? `${defaultCurrencyCode} (${defSym})` : defaultCurrencyCode;
+    currencySummary = isMultiCurrency
+      ? `Moneda base: ${defLabel} | MULTIMONEDA activa: ${currenciesList.join(', ')}`
+      : `Moneda configurada en Odoo: ${defLabel}`;
+  } else if (currenciesList.length > 0) {
+    currencySummary = `Monedas detectadas en Odoo: ${currenciesList.join(', ')}`;
+  }
+
+  return {
+    defaultCurrencyCode,
+    isMultiCurrency,
+    currencySummary,
+  };
 }
 
 function checkModelAccessPreflight(toolName, args, enabledModelsMap) {
