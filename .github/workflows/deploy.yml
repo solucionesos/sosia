@@ -58,26 +58,20 @@ jobs:
     name: Deploy Soluciones Open Source (cloud.solucionesos.com)
     needs: test
     if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'sos'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, sos-prod]
     steps:
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.SOS_SSH_HOST }}
-          username: ${{ secrets.SOS_SSH_USER }}
-          password: ${{ secrets.SOS_SSH_PASSWORD }}
-          command_timeout: 10m
-          script: |
-            set -e
-            cd /home/ubuntu/docker/sosia
-            git fetch origin main
-            git reset --hard origin/main
-            if [ -f docker-compose.sos.yml ]; then
-              sudo -n docker compose -f docker-compose.sos.yml up -d --build backend frontend
-            else
-              sudo -n docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build backend frontend
-            fi
-            sudo -n docker ps --filter name=sosia --format '{{.Names}} | {{.Status}}'
+      - name: Pull latest main and rebuild containers
+        run: |
+          set -e
+          cd /home/ubuntu/docker/sosia
+          git fetch origin main
+          git reset --hard origin/main
+          if [ -f docker-compose.sos.yml ]; then
+            sudo -n docker compose -f docker-compose.sos.yml up -d --build backend frontend
+          else
+            sudo -n docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build backend frontend
+          fi
+          sudo -n docker ps --filter name=sosia --format '{{.Names}} | {{.Status}}'
 
   deploy-tactica:
     name: Deploy Tactica Web (cloud.tacticaweb.com.co)
