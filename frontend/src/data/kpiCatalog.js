@@ -27,7 +27,7 @@ export const KPI_ROLES = [
       {
         title: 'Pulso ejecutivo de hoy',
         prompt:
-          'Dame un resumen ejecutivo de hoy: ventas confirmadas, facturas emitidas y pedidos pendientes por facturar.',
+          'Dame un resumen ejecutivo de hoy: 1) ventas confirmadas únicamente con fecha de hoy, 2) facturas de venta publicadas únicamente con fecha de hoy, y 3) total actual de pedidos confirmados pendientes por facturar.',
       },
     ],
   },
