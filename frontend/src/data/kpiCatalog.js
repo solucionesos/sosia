@@ -18,7 +18,7 @@ export const KPI_ROLES = [
       {
         title: 'Cartera por cobrar y edades (30/60/90+ días)',
         prompt:
-          '¿Cuánto nos deben hoy en total los clientes y cuánto de esa cartera ya está vencida? Clasifica la cartera vencida por edades (1-30 días, 31-60 días, 61-90 días y más de 90 días) en tabla y gráfica de barras.',
+          '¿Cuánto nos deben hoy en total los clientes y cuánto de esa cartera ya está vencida? Calcula cada tramo de cartera vencida con su rango exacto de invoice_date_due (1-30 días, 31-60 días, 61-90 días y más de 90 días por separado) y preséntalo en tabla y gráfica de barras.',
       },
       {
         title: 'Ingresos recibidos ayer y hoy',
@@ -28,7 +28,7 @@ export const KPI_ROLES = [
       {
         title: 'Gastos y costos disparados vs. promedio',
         prompt:
-          '¿Qué gastos o costos (facturas de proveedores) se dispararon este mes frente al promedio mensual de los últimos 3 meses? Muestra los mayores incrementos por proveedor y porcentaje de variación.',
+          '¿Qué gastos o costos (facturas de proveedores en account.move) se dispararon este mes frente al promedio mensual de los últimos 3 meses? Muestra los mayores incrementos por proveedor usando montos positivos exactos sin alterar decimales y el porcentaje de variación.',
       },
       {
         title: 'Mapa de clientes y ventas por ciudad',
@@ -48,9 +48,9 @@ export const KPI_ROLES = [
     description: 'Cartera vencida, tesorería, impuestos y envío DIAN',
     kpis: [
       {
-        title: 'Pagos obligatorios que vencen hoy y esta semana',
+        title: 'Pagos obligatorios vencidos y de esta semana',
         prompt:
-          '¿Qué pagos obligatorios a proveedores (facturas de compra abiertas) vencen hoy y en los próximos 7 días? Ordénalos por fecha de vencimiento indicando proveedor, factura y saldo pendiente.',
+          '¿Qué pagos obligatorios a proveedores (facturas de compra abiertas) ya están vencidos o vencen hoy y en los próximos 7 días? Separa los ya vencidos de los que vencen esta semana, ordenados por fecha de vencimiento indicando proveedor, factura y saldo pendiente.',
       },
       {
         title: 'Deuda a proveedores: vencidos y por vencer',
@@ -103,7 +103,7 @@ export const KPI_ROLES = [
       {
         title: 'Clientes frecuentes que dejaron de comprar',
         prompt:
-          '¿Qué clientes frecuentes (con al menos 2 compras en los últimos 6 meses) dejaron de comprarnos en los últimos 45 días? Indica su última fecha de compra y total histórico reciente.',
+          '¿Qué clientes frecuentes (con al menos 2 facturas o pedidos confirmados en los últimos 6 meses) NO han realizado ninguna compra en los últimos 45 días? Verifica primero los clientes con compras en los últimos 45 días para excluirlos estrictamente, e indica última fecha de compra y total histórico reciente.',
       },
       {
         title: 'Productos de mayor movimiento vs. sin rotación',
