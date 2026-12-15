@@ -31,10 +31,6 @@ export const ODOO_MODULES = [
         verNum <= 15
           ? `["exclude_from_invoice_tab","=",false],["display_type","=",false],["parent_state","=","posted"],["move_id.move_type","in",["out_invoice","out_refund"]]`
           : `["display_type","=","product"],["parent_state","=","posted"],["move_id.move_type","in",["out_invoice","out_refund"]]`;
-      const recFilter =
-        verNum <= 15
-          ? `["account_id.internal_type","in",["receivable","payable"]]`
-          : `["account_type","in",["asset_receivable","liability_payable"]]`;
 
       return `[FACTURACIÓN account.move / account.move.line]
 - account.move (invoice_date,invoice_date_due son date YYYY-MM-DD): id,name,move_type,state,payment_state,partner_id,currency_id,company_currency_id,invoice_date,invoice_date_due,invoice_origin,ref,invoice_user_id,amount_untaxed,amount_tax,amount_total,amount_residual,amount_untaxed_signed,amount_tax_signed,amount_total_signed,amount_residual_signed,is_move_sent.

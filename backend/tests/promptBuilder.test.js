@@ -15,7 +15,7 @@ describe('Odoo System Prompt Builder (Token-Optimized 10-Module Engine)', () => 
     assert.match(prompt, /\["display_type","=","product"\]/);
     assert.match(prompt, /memo/);
     assert.match(prompt, /"in_process"/);
-    assert.match(prompt, /asset_receivable/);
+    assert.match(prompt, /amount_tax_signed/);
     assert.match(prompt, /pos\.order/);
     assert.match(prompt, /purchase\.order/);
     assert.match(prompt, /stock\.quant/);
@@ -54,7 +54,7 @@ describe('Odoo System Prompt Builder (Token-Optimized 10-Module Engine)', () => 
     assert.match(prompt, /Odoo 15/);
     assert.match(prompt, /\["exclude_from_invoice_tab","=",false\]/);
     assert.match(prompt, /quantity_done/);
-    assert.match(prompt, /account_id\.internal_type/);
+    assert.match(prompt, /stage_id\.is_closed/);
     assert.match(prompt, /planned_hours/);
     assert.match(prompt, /stock\.production\.lot/);
   });
