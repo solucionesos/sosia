@@ -68,21 +68,6 @@ export const KPI_ROLES = [
           '¿Todas las facturas electrónicas de venta de ayer fueron emitidas, enviadas y aceptadas correctamente (DIAN / EDI)? Lista las facturas de ayer con su estado contable, envío por correo y estado electrónico/DIAN si aplica.',
       },
       {
-        title: 'Facturas publicadas sin enviar por correo',
-        prompt:
-          'Muéstrame las facturas de venta publicadas este mes que aún no han sido enviadas por correo.',
-      },
-      {
-        title: 'Recibos de caja vs. egresos del mes',
-        prompt:
-          'Genera una gráfica comparativa y resumen de recibos de caja vs. comprobantes de egreso del mes actual.',
-      },
-      {
-        title: 'Facturas de proveedores del mes',
-        prompt:
-          'Resumen de facturas de compra de proveedores del mes actual agrupadas por proveedor y estado de pago.',
-      },
-      {
         title: 'Consolidado tributario del mes',
         prompt:
           '¿Cuánto fue el subtotal sin impuestos, el valor de impuestos/IVA y el total facturado en ventas este mes?',
@@ -104,11 +89,6 @@ export const KPI_ROLES = [
         title: 'Conversión: cotizaciones vs. ventas',
         prompt:
           '¿Cuántas cotizaciones están en borrador/enviadas vs. órdenes de venta confirmadas este mes y cuál es su monto total?',
-      },
-      {
-        title: 'Ticket promedio (AOV) del trimestre',
-        prompt:
-          'Calcula el ticket promedio por orden de venta confirmada en los últimos 3 meses.',
       },
       {
         title: 'Órdenes confirmadas por facturar',
@@ -138,11 +118,6 @@ export const KPI_ROLES = [
     name: 'Inventarios y Compras',
     description: 'Existencias reales, alertas de stock y órdenes de compra',
     kpis: [
-      {
-        title: 'Top 20 productos con mayor stock real',
-        prompt:
-          'Muéstrame el top 20 de productos con mayor stock disponible en ubicaciones internas y su cantidad reservada.',
-      },
       {
         title: 'Alta rotación agotados o bajo stock mínimo',
         prompt:
@@ -198,11 +173,6 @@ export const KPI_ROLES = [
         title: 'Horas invertidas por empleado (Gráfica)',
         prompt:
           'Genera una gráfica de barras y tabla con las horas invertidas por cada empleado en el mes actual.',
-      },
-      {
-        title: 'Proyectos activos: asignadas vs. ejecutadas',
-        prompt:
-          'Lista los proyectos activos comparando horas asignadas vs. horas ejecutadas y su estado actual.',
       },
       {
         title: 'Tareas abiertas vencidas o próximas',
