@@ -44,7 +44,7 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
 
   const dynamicContextLines = [
     `EMPRESA: "${companyName}" (Odoo ${ver}, ${odooUrl}) | Usuario: ${username}${odooContextSummary ? ` | ${odooContextSummary}` : ''}.`,
-    `TIEMPO (${dates.timeZone}) ${dates.localNowStr}: HOY date="${dates.todayDate}" UTC=["${dates.todayUtcStart}","${dates.todayUtcEnd}"] | MES date=["${dates.monthStartDate}","${dates.monthEndDate}"] UTC=["${dates.monthUtcStart}","${dates.monthUtcEnd}"] | MES_ANT date=["${dates.prevMonthStartDate}","${dates.prevMonthEndDate}"] | AÑO date=["${dates.yearStartDate}","${dates.yearEndDate}"].`,
+    `TIEMPO (${dates.timeZone}) ${dates.localNowStr}: HOY date="${dates.todayDate}" UTC=["${dates.todayUtcStart}","${dates.todayUtcEnd}"] | CORTES: -30d="${dates.daysAgo30}" -45d="${dates.daysAgo45}" -60d="${dates.daysAgo60}" -90d="${dates.daysAgo90}" | MES date=["${dates.monthStartDate}","${dates.monthEndDate}"] UTC=["${dates.monthUtcStart}","${dates.monthUtcEnd}"] | MES_ANT date=["${dates.prevMonthStartDate}","${dates.prevMonthEndDate}"] | AÑO date=["${dates.yearStartDate}","${dates.yearEndDate}"].`,
   ];
 
   if (currencySummary) {

@@ -18,7 +18,7 @@ export const KPI_ROLES = [
       {
         title: 'Cartera por cobrar y edades (30/60/90+ días)',
         prompt:
-          '¿Cuánto nos deben hoy en total los clientes y cuánto de esa cartera ya está vencida? Calcula cada tramo de cartera vencida con su rango exacto de invoice_date_due (1-30 días, 31-60 días, 61-90 días y más de 90 días por separado) y preséntalo en tabla y gráfica de barras.',
+          '¿Cuánto nos deben hoy en total los clientes y cuánto de esa cartera ya está vencida? Calcula cada tramo de cartera vencida con 4 consultas exactas usando los cortes de TIEMPO: 1-30d (invoice_date_due < HOY y >= -30d), 31-60d (< -30d y >= -60d), 61-90d (< -60d y >= -90d) y >90d (< -90d), y preséntalo en tabla y gráfica de barras.',
       },
       {
         title: 'Ingresos recibidos ayer y hoy',
@@ -103,7 +103,7 @@ export const KPI_ROLES = [
       {
         title: 'Clientes frecuentes que dejaron de comprar',
         prompt:
-          '¿Qué clientes frecuentes (con al menos 2 facturas o pedidos confirmados en los últimos 6 meses) NO han realizado ninguna compra en los últimos 45 días? Verifica primero los clientes con compras en los últimos 45 días para excluirlos estrictamente, e indica última fecha de compra y total histórico reciente.',
+          '¿Qué clientes frecuentes (con al menos 2 facturas o pedidos confirmados en los últimos 6 meses, ordenados por mayor monto histórico) NO han realizado ninguna compra desde la fecha -45d de TIEMPO? Excluye estrictamente a todos los que compraron desde -45d y muestra última fecha de compra y total histórico.',
       },
       {
         title: 'Productos de mayor movimiento vs. sin rotación',
@@ -126,7 +126,7 @@ export const KPI_ROLES = [
       {
         title: 'Pedidos pendientes por despachar o atrasados',
         prompt:
-          '¿Qué pedidos de clientes están pendientes por despachar o tienen retraso en entrega respecto a su fecha programada? Incluye cliente, documento origen, fecha programada y estado.',
+          '¿Qué pedidos de clientes (entregas salientes en stock.picking con picking_type_code="outgoing", excluyendo recepciones de compra) están pendientes por despachar o tienen retraso respecto a su fecha programada? Incluye cliente, documento origen, fecha programada y estado.',
       },
       {
         title: 'Órdenes de compra por recibir o facturar',

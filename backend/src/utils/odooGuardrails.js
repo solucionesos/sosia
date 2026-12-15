@@ -983,10 +983,19 @@ export function computeOdooDateContext(now = new Date(), timeZone = 'America/Bog
   const yearStartDate = `${year}-01-01`;
   const yearEndDate = `${year}-12-31`;
 
+  function dateMinusDays(days) {
+    const dt = new Date(Date.UTC(year, month - 1, day - days));
+    return dt.toISOString().slice(0, 10);
+  }
+
   return {
     timeZone,
     localNowStr,
     todayDate,
+    daysAgo30: dateMinusDays(30),
+    daysAgo45: dateMinusDays(45),
+    daysAgo60: dateMinusDays(60),
+    daysAgo90: dateMinusDays(90),
     todayUtcStart: localMidnightToUtcString(year, month, day, false),
     todayUtcEnd: localMidnightToUtcString(year, month, day, true),
     monthStartDate,
