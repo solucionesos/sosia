@@ -737,7 +737,21 @@ export function sanitizeMcpToolArgs(toolName, rawArgs, { verNum = 18, enabledMod
       args.groupby = args.groupby.map((g) => translateFieldName(model, g, verNum));
     }
 
-    if (Array.isArray(args.aggregates)) {
+    if (verNum >= 19) {
+      // Odoo 19 formatted_read_group requires '__count' explicitly to return record counts per group!
+      const cleanedAggs = Array.isArray(args.aggregates)
+        ? args.aggregates
+            .map((a) => {
+              const trimmed = String(a || '').trim();
+              return trimmed === '__count' ? '__count' : translateFieldName(model, trimmed, verNum);
+            })
+            .filter(Boolean)
+        : [];
+      if (!cleanedAggs.includes('__count')) {
+        cleanedAggs.unshift('__count');
+      }
+      args.aggregates = [...new Set(cleanedAggs)];
+    } else if (Array.isArray(args.aggregates)) {
       const cleanedAggs = args.aggregates
         .filter((a) => String(a || '').trim() !== '__count')
         .map((a) => translateFieldName(model, a, verNum));
