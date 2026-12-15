@@ -3,6 +3,7 @@ import { Copy, Check, Send, Mic, Square, X } from 'lucide-react';
 import { streamChatMessage, transcribeAudioBlob } from '../lib/api.js';
 import { RichMessageRenderer } from '../components/RichMessageRenderer.jsx';
 import { KpiMenu } from '../components/KpiMenu.jsx';
+import { BRAND } from '../config/brand.js';
 
 const MAX_RECORD_SECONDS = 60;
 
@@ -78,7 +79,7 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
     const placeholderBot = {
       id: botId,
       role: 'bot',
-      roleLabel: 'Asistente SOS IA',
+      roleLabel: BRAND.assistantLabel,
       time: formatTimeNow(),
       text: '',
       statusText: 'Consultando tu sistema Odoo en tiempo real...',

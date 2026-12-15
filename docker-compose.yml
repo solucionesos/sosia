@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: sosia-postgres
+    container_name: ${CONTAINER_PREFIX:-sosia}-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-sosia}
@@ -21,7 +21,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: sosia-backend
+    container_name: ${CONTAINER_PREFIX:-sosia}-backend
     restart: unless-stopped
     depends_on:
       postgres:
@@ -44,6 +44,10 @@ services:
       MCP_TIMEOUT_MS: ${MCP_TIMEOUT_MS:-60000}
       DEFAULT_MCP_BEARER_TOKEN: ${DEFAULT_MCP_BEARER_TOKEN:-}
       BILLING_RESET_CRON: ${BILLING_RESET_CRON:-5 0 * * *}
+      BRAND_NAME: ${BRAND_NAME:-Soluciones Open Source}
+      BRAND_SUPPORT_WHATSAPP: ${BRAND_SUPPORT_WHATSAPP:-+57 305 316 2229}
+      AUDIO_TRANSCRIBE_MODEL: ${AUDIO_TRANSCRIBE_MODEL:-gpt-4o-mini-transcribe}
+      AUDIO_TOKENS_PER_SECOND: ${AUDIO_TOKENS_PER_SECOND:-250}
       SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-SosiaAdmin2026!}
       SEED_ADMIN_COMPANY: ${SEED_ADMIN_COMPANY:-Soluciones Open Source}
@@ -57,7 +61,9 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: sosia-frontend
+      args:
+        VITE_BRAND: ${VITE_BRAND:-sos}
+    container_name: ${CONTAINER_PREFIX:-sosia}-frontend
     restart: unless-stopped
     depends_on:
       backend:

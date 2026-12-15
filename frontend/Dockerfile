@@ -8,6 +8,9 @@ COPY index.html vite.config.js ./
 COPY public ./public
 COPY src ./src
 
+ARG VITE_BRAND=sos
+ENV VITE_BRAND=$VITE_BRAND
+
 RUN npm run build
 
 FROM nginx:1.27-alpine AS runner

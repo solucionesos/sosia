@@ -1,4 +1,5 @@
 import React from 'react';
+import { BRAND } from '../config/brand.js';
 
 export function TermsModal({ open, onClose, onAccept }) {
   if (!open) return null;
@@ -16,8 +17,8 @@ export function TermsModal({ open, onClose, onAccept }) {
         <div className="modal-body">
           <h3>1. Aceptación del Servicio</h3>
           <p>
-            Al acceder y utilizar el <strong>Asistente Gerencial IA para Odoo (SoSIA)</strong>{' '}
-            provisto por <strong>Soluciones Open Source</strong>, el Usuario y la empresa cliente
+            Al acceder y utilizar el <strong>Asistente Gerencial IA para Odoo ({BRAND.appName})</strong>{' '}
+            provisto por <strong>{BRAND.companyName}</strong>, el Usuario y la empresa cliente
             aceptan los presentes Términos y Condiciones de Uso.
           </p>
 
@@ -50,7 +51,7 @@ export function TermsModal({ open, onClose, onAccept }) {
               (DIAN), financieros o auditorías profesionales.
             </li>
             <li>
-              <strong>Soluciones Open Source</strong> no asume responsabilidad por decisiones
+              <strong>{BRAND.companyName}</strong> no asume responsabilidad por decisiones
               comerciales, tributarias o administrativas tomadas sin validar previamente la
               información en el ERP.
             </li>
@@ -105,8 +106,8 @@ export function TermsModal({ open, onClose, onAccept }) {
             </li>
             <li>
               <strong>Jurisdicción y Soporte (Colombia):</strong> Para soporte técnico o ampliación
-              de planes, contáctenos vía WhatsApp al <strong>+57 305 316 2229</strong> o al correo{' '}
-              <strong>luis.varon@solucionesos.com</strong>.
+              de planes, contáctenos vía WhatsApp al <strong>{BRAND.whatsappDisplay}</strong> o al correo{' '}
+              <strong>{BRAND.supportEmail}</strong>.
             </li>
           </ul>
         </div>

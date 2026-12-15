@@ -16,6 +16,7 @@ import {
   Legend,
   Filler,
 } from 'chart.js';
+import { BRAND } from '../config/brand.js';
 
 ChartJS.register(
   CategoryScale,
@@ -271,7 +272,7 @@ async function renderMapSpecToJpeg(spec) {
 
     ctx.beginPath();
     ctx.arc(sx, sy, 13, 0, Math.PI * 2);
-    ctx.fillStyle = '#E17726';
+    ctx.fillStyle = BRAND.mapPinHex;
     ctx.fill();
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = '#ffffff';
@@ -296,9 +297,9 @@ async function renderMapSpecToJpeg(spec) {
   ctx.restore();
 
   // Header bar
-  ctx.fillStyle = '#51344d';
+  ctx.fillStyle = BRAND.pdf.titleHex;
   ctx.fillRect(0, 0, pxWidth, headerH);
-  ctx.fillStyle = '#E17726';
+  ctx.fillStyle = BRAND.accentPartnerHex;
   ctx.fillRect(0, headerH - 3, pxWidth, 3);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 19px Helvetica, Arial, sans-serif';
@@ -328,18 +329,7 @@ async function renderMapSpecToJpeg(spec) {
   }
 }
 
-const PDF_CHART_PALETTE = [
-  '#E17726', // Naranja SOS
-  '#10b981', // Verde esmeralda
-  '#3b82f6', // Azul
-  '#f59e0b', // Ámbar
-  '#a855f7', // Violeta
-  '#ec4899', // Rosa
-  '#14b8a6', // Turquesa
-  '#f97316', // Naranja claro
-  '#6366f1', // Índigo
-  '#84cc16', // Lima
-];
+const PDF_CHART_PALETTE = BRAND.chartPalette;
 
 function getFileSafeDate() {
   return new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
@@ -510,7 +500,7 @@ function renderChartSpecToJpeg(spec) {
         title: {
           display: Boolean(spec.title),
           text: spec.title || '',
-          color: '#51344d',
+          color: BRAND.pdf.titleHex,
           font: { family: 'Helvetica, Arial, sans-serif', size: 20, weight: 'bold' },
           padding: { top: 4, bottom: spec.subtitle ? 4 : 14 },
         },
@@ -573,7 +563,7 @@ export function downloadChatTxt(session, history) {
   if (!session || history.length === 0) return;
   const lines = [
     '======================================================================',
-    '  SOLUCIONES OPEN SOURCE — REPORTE DE CONVERSACIÓN ASISTENTE ODOO IA',
+    `  ${BRAND.pdf.txtHeaderTitle}`,
     '======================================================================',
     `Empresa       : ${session.company_name}`,
     `Usuario       : ${session.username}`,
@@ -594,7 +584,7 @@ export function downloadChatTxt(session, history) {
 
   const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
   const safeCompany = (session.company_name || 'Odoo').replace(/[^a-zA-Z0-9_-]/g, '_');
-  triggerBlobDownload(blob, `Chat_Odoo_SOS_${safeCompany}_${getFileSafeDate()}.txt`);
+  triggerBlobDownload(blob, `${BRAND.pdf.txtPrefix}_${safeCompany}_${getFileSafeDate()}.txt`);
 }
 
 /**
@@ -676,12 +666,12 @@ export async function downloadChatPdf(session, history) {
     if (isFirst) {
       const hHeight = 68;
       const hY = y - hHeight;
-      cmds.push(`0.318 0.204 0.302 rg ${margin} ${hY.toFixed(2)} ${contentWidth.toFixed(2)} ${hHeight} re f`);
-      cmds.push(`0.882 0.467 0.149 rg ${margin} ${hY.toFixed(2)} ${contentWidth.toFixed(2)} 4 re f`);
+      cmds.push(`${BRAND.pdf.headerBgRgb} rg ${margin} ${hY.toFixed(2)} ${contentWidth.toFixed(2)} ${hHeight} re f`);
+      cmds.push(`${BRAND.pdf.accentRgb} rg ${margin} ${hY.toFixed(2)} ${contentWidth.toFixed(2)} 4 re f`);
 
-      cmds.push(`BT /F2 15 Tf 1 1 1 rg ${(margin + 14).toFixed(2)} ${(y - 24).toFixed(2)} Td ${toPdfText('Soluciones Open Source')} Tj ET`);
-      cmds.push(`BT /F1 9.5 Tf 0.96 0.95 0.94 rg ${(margin + 14).toFixed(2)} ${(y - 40).toFixed(2)} Td ${toPdfText(`Reporte de Consultas - SoSIA para Odoo ${session.odoo_version || '18'}`)} Tj ET`);
-      cmds.push(`BT /F1 8.5 Tf 0.882 0.467 0.149 rg ${(margin + 14).toFixed(2)} ${(y - 54).toFixed(2)} Td ${toPdfText('Odoo URL: ' + (session.odoo_url || ''))} Tj ET`);
+      cmds.push(`BT /F2 15 Tf 1 1 1 rg ${(margin + 14).toFixed(2)} ${(y - 24).toFixed(2)} Td ${toPdfText(BRAND.companyName)} Tj ET`);
+      cmds.push(`BT /F1 9.5 Tf 0.96 0.95 0.94 rg ${(margin + 14).toFixed(2)} ${(y - 40).toFixed(2)} Td ${toPdfText(`Reporte de Consultas - ${BRAND.appName} para Odoo ${session.odoo_version || '18'}`)} Tj ET`);
+      cmds.push(`BT /F1 8.5 Tf ${BRAND.pdf.accentRgb} rg ${(margin + 14).toFixed(2)} ${(y - 54).toFixed(2)} Td ${toPdfText('Odoo URL: ' + (session.odoo_url || ''))} Tj ET`);
 
       const rightX = margin + contentWidth - 195;
       cmds.push(`BT /F2 8.5 Tf 1 1 1 rg ${rightX.toFixed(2)} ${(y - 22).toFixed(2)} Td ${toPdfText('Empresa: ' + (session.company_name || ''))} Tj ET`);
@@ -690,8 +680,8 @@ export async function downloadChatPdf(session, history) {
 
       y = hY - 18;
     } else {
-      cmds.push(`BT /F2 9 Tf 0.318 0.204 0.302 rg ${margin} ${(y - 10).toFixed(2)} Td ${toPdfText('Soluciones Open Source - Reporte IA Odoo (' + (session.company_name || '') + ')')} Tj ET`);
-      cmds.push(`0.882 0.467 0.149 RG 1 w ${margin} ${(y - 15).toFixed(2)} m ${(margin + contentWidth).toFixed(2)} ${(y - 15).toFixed(2)} l S`);
+      cmds.push(`BT /F2 9 Tf ${BRAND.pdf.primaryRgb} rg ${margin} ${(y - 10).toFixed(2)} Td ${toPdfText(BRAND.companyName + ' - Reporte IA Odoo (' + (session.company_name || '') + ')')} Tj ET`);
+      cmds.push(`${BRAND.pdf.accentRgb} RG 1 w ${margin} ${(y - 15).toFixed(2)} m ${(margin + contentWidth).toFixed(2)} ${(y - 15).toFixed(2)} l S`);
       y -= 28;
     }
   }
@@ -728,11 +718,11 @@ export async function downloadChatPdf(session, history) {
 
     ensureSpace(36);
     if (isUser) {
-      cmds.push(`0.882 0.467 0.149 rg ${margin} ${(y - 14).toFixed(2)} 4 14 re f`);
-      cmds.push(`BT /F2 9.5 Tf 0.882 0.467 0.149 rg ${(margin + 8).toFixed(2)} ${(y - 11).toFixed(2)} Td ${toPdfText(roleHeader)} Tj ET`);
+      cmds.push(`${BRAND.pdf.userRgb} rg ${margin} ${(y - 14).toFixed(2)} 4 14 re f`);
+      cmds.push(`BT /F2 9.5 Tf ${BRAND.pdf.userRgb} rg ${(margin + 8).toFixed(2)} ${(y - 11).toFixed(2)} Td ${toPdfText(roleHeader)} Tj ET`);
     } else {
-      cmds.push(`0.318 0.204 0.302 rg ${margin} ${(y - 14).toFixed(2)} 4 14 re f`);
-      cmds.push(`BT /F2 9.5 Tf 0.318 0.204 0.302 rg ${(margin + 8).toFixed(2)} ${(y - 11).toFixed(2)} Td ${toPdfText(roleHeader)} Tj ET`);
+      cmds.push(`${BRAND.pdf.primaryRgb} rg ${margin} ${(y - 14).toFixed(2)} 4 14 re f`);
+      cmds.push(`BT /F2 9.5 Tf ${BRAND.pdf.primaryRgb} rg ${(margin + 8).toFixed(2)} ${(y - 11).toFixed(2)} Td ${toPdfText(roleHeader)} Tj ET`);
     }
     y -= 19;
 
@@ -774,7 +764,7 @@ export async function downloadChatPdf(session, history) {
         const rowBottom = y - rowHeight;
 
         if (isHeader) {
-          cmds.push(`0.318 0.204 0.302 rg ${(margin + 4).toFixed(2)} ${rowBottom.toFixed(2)} ${(contentWidth - 8).toFixed(2)} ${rowHeight.toFixed(2)} re f`);
+          cmds.push(`${BRAND.pdf.headerBgRgb} rg ${(margin + 4).toFixed(2)} ${rowBottom.toFixed(2)} ${(contentWidth - 8).toFixed(2)} ${rowHeight.toFixed(2)} re f`);
         } else if (r % 2 === 0) {
           cmds.push(`0.96 0.95 0.96 rg ${(margin + 4).toFixed(2)} ${rowBottom.toFixed(2)} ${(contentWidth - 8).toFixed(2)} ${rowHeight.toFixed(2)} re f`);
         } else {
@@ -814,7 +804,7 @@ export async function downloadChatPdf(session, history) {
             y -= 4;
             for (const wLine of wrappedH) {
               ensureSpace(16);
-              cmds.push(`BT /F2 10.2 Tf 0.318 0.204 0.302 rg ${(margin + 10).toFixed(2)} ${(y - 11).toFixed(2)} Td ${toPdfText(wLine)} Tj ET`);
+              cmds.push(`BT /F2 10.2 Tf ${BRAND.pdf.primaryRgb} rg ${(margin + 10).toFixed(2)} ${(y - 11).toFixed(2)} Td ${toPdfText(wLine)} Tj ET`);
               y -= 15;
             }
             continue;
@@ -888,7 +878,7 @@ export async function downloadChatPdf(session, history) {
   const totalPages = pages.length;
   for (let p = 0; p < totalPages; p++) {
     const fY = 20;
-    const footerLeft = 'Soluciones Open Source - Expertos en Odoo 18 Community & IA | WhatsApp: +57 305 316 2229';
+    const footerLeft = BRAND.pdf.footerText;
     const footerRight = `Pagina ${p + 1} de ${totalPages}`;
     pages[p] += `\n0.82 0.84 0.87 RG 0.5 w ${margin} ${(fY + 10).toFixed(2)} m ${(margin + contentWidth).toFixed(2)} ${(fY + 10).toFixed(2)} l S`;
     pages[p] += `\nBT /F1 7.5 Tf 0.40 0.45 0.52 rg ${margin} ${fY} Td ${toPdfText(footerLeft)} Tj ET`;
@@ -983,5 +973,5 @@ export async function downloadChatPdf(session, history) {
 
   const blob = new Blob([bytes], { type: 'application/pdf' });
   const safeCompany = (session.company_name || 'Odoo').replace(/[^a-zA-Z0-9_-]/g, '_');
-  triggerBlobDownload(blob, `Reporte_Odoo_SOS_${safeCompany}_${getFileSafeDate()}.pdf`);
+  triggerBlobDownload(blob, `${BRAND.pdf.filePrefix}_${safeCompany}_${getFileSafeDate()}.pdf`);
 }

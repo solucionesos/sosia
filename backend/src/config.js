@@ -29,6 +29,10 @@ export const config = {
   billingResetCron: process.env.BILLING_RESET_CRON || '5 0 * * *',
   timezone: process.env.TZ || 'America/Bogota',
 
+  // White-label brand configuration
+  brandName: process.env.BRAND_NAME || 'Soluciones Open Source',
+  brandSupportWhatsapp: process.env.BRAND_SUPPORT_WHATSAPP || '+57 305 316 2229',
+
   // Initial admin bootstrap (created only if users table is empty)
   seedAdminUsername: process.env.SEED_ADMIN_USERNAME || 'admin',
   seedAdminPassword: process.env.SEED_ADMIN_PASSWORD || 'SosiaAdmin2026!',

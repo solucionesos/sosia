@@ -1459,3 +1459,498 @@ body {
     box-shadow: 0 0 0 7px rgba(220, 38, 38, 0);
   }
 }
+
+/* =====================================================================
+ * IDENTIDAD CORPORATIVA TÁCTICA WEB (Manual de Imagen v1.0)
+ * Paleta: #BA448E Magenta | #909090 Gris | #E4A900 Partner | #242424 Carbón | #FFFFFF Blanco
+ * Regla 60-25-15 (60% blancos/claros, 25% gris/carbón, 15% magenta)
+ * ===================================================================== */
+
+[data-brand="tactica"] {
+  --sos-orange: #BA448E;
+  --sos-orange-hover: #9f3577;
+  --sos-plum: #BA448E;
+  --sos-plum-dark: #242424;
+  --sos-dark: #242424;
+  --sos-light: #242424;
+  --sos-white: #FFFFFF;
+  --tw-magenta: #BA448E;
+  --tw-gray: #909090;
+  --tw-partner-yellow: #E4A900;
+  --tw-carbon: #242424;
+  --tw-surface: #F8F9FA;
+  --border: #E2E8F0;
+  --card-bg: #FFFFFF;
+}
+
+[data-brand="tactica"] * {
+  font-family: 'Aptos', 'Roboto', Arial, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+[data-brand="tactica"] h1,
+[data-brand="tactica"] h2,
+[data-brand="tactica"] h3,
+[data-brand="tactica"] .tenant-title,
+[data-brand="tactica"] .sos-viz-title,
+[data-brand="tactica"] .kpi-popover-title {
+  font-family: 'Montserrat', 'Aptos Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+[data-brand="tactica"],
+[data-brand="tactica"] body {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8F9FA 100%);
+  color: #242424;
+}
+
+/* Login */
+[data-brand="tactica"] .login-shell {
+  background: radial-gradient(circle at top right, rgba(186, 68, 142, 0.08) 0%, #F8F9FA 55%, #FFFFFF 100%);
+}
+
+[data-brand="tactica"] .login-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-top: 4px solid #BA448E;
+  box-shadow: 0 18px 48px rgba(36, 36, 36, 0.1);
+}
+
+[data-brand="tactica"] .brand-badge {
+  background: #FFFFFF;
+  padding: 0.9rem 1.4rem;
+  border: 1px solid #E2E8F0;
+  box-shadow: none;
+}
+
+[data-brand="tactica"] .brand-badge img {
+  height: 70px;
+  max-width: 260px;
+}
+
+[data-brand="tactica"] .brand-header h1 {
+  color: #242424;
+}
+
+[data-brand="tactica"] .brand-header p {
+  color: #6b7280;
+}
+
+[data-brand="tactica"] .form-group label {
+  color: #242424;
+}
+
+[data-brand="tactica"] .form-group input,
+[data-brand="tactica"] .form-group select,
+[data-brand="tactica"] .form-group textarea {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  color: #242424;
+}
+
+[data-brand="tactica"] .form-group input:focus,
+[data-brand="tactica"] .form-group select:focus,
+[data-brand="tactica"] .form-group textarea:focus {
+  border-color: #BA448E;
+  box-shadow: 0 0 0 3px rgba(186, 68, 142, 0.14);
+}
+
+[data-brand="tactica"] .terms-check-row {
+  background: #F8F9FA;
+  border: 1px solid #E2E8F0;
+  color: #4b5563;
+}
+
+[data-brand="tactica"] .terms-check-row label {
+  color: #4b5563;
+}
+
+[data-brand="tactica"] .link-terms,
+[data-brand="tactica"] .login-footer a,
+[data-brand="tactica"] .chat-footer a {
+  color: #BA448E;
+}
+
+[data-brand="tactica"] .login-footer {
+  color: #6b7280;
+  border-top: 1px solid #E2E8F0;
+}
+
+[data-brand="tactica"] .btn-primary,
+[data-brand="tactica"] .btn-send,
+[data-brand="tactica"] .btn-upgrade,
+[data-brand="tactica"] .btn-modal-accept {
+  background: #BA448E;
+  color: #FFFFFF;
+}
+
+[data-brand="tactica"] .btn-primary:hover:not(:disabled),
+[data-brand="tactica"] .btn-send:hover:not(:disabled),
+[data-brand="tactica"] .btn-upgrade:hover,
+[data-brand="tactica"] .btn-modal-accept:hover {
+  background: #9f3577;
+}
+
+/* Top bar */
+[data-brand="tactica"] .top-bar {
+  background: #FFFFFF;
+  border-bottom: 2px solid #BA448E;
+  box-shadow: 0 2px 10px rgba(36, 36, 36, 0.05);
+}
+
+[data-brand="tactica"] .sos-mini-logo {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow: none;
+}
+
+[data-brand="tactica"] .tenant-title,
+[data-brand="tactica"] .tenant-selector {
+  color: #242424;
+}
+
+[data-brand="tactica"] .tenant-selector {
+  background: #F8F9FA;
+  border: 1px solid #CBD5E1;
+}
+
+[data-brand="tactica"] .tenant-selector option {
+  background: #FFFFFF;
+  color: #242424;
+}
+
+[data-brand="tactica"] .tenant-sub {
+  color: #6b7280;
+}
+
+[data-brand="tactica"] .token-pill {
+  background: #F8F9FA;
+  border: 1px solid #E2E8F0;
+  color: #242424;
+}
+
+[data-brand="tactica"] .token-pill strong {
+  color: #BA448E;
+}
+
+[data-brand="tactica"] .quota-label {
+  color: #4b5563;
+}
+
+[data-brand="tactica"] .quota-bar-bg {
+  background: #E2E8F0;
+}
+
+[data-brand="tactica"] .btn-action,
+[data-brand="tactica"] .btn-logout {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  color: #242424;
+}
+
+[data-brand="tactica"] .btn-action:hover,
+[data-brand="tactica"] .btn-action.active {
+  border-color: #BA448E;
+  background: rgba(186, 68, 142, 0.1);
+  color: #BA448E;
+}
+
+[data-brand="tactica"] .btn-logout:hover {
+  border-color: #ef4444;
+  color: #dc2626;
+}
+
+/* Chat area */
+[data-brand="tactica"] .messages-container {
+  background: #F8F9FA;
+}
+
+[data-brand="tactica"] .msg.bot {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-left: 3px solid #BA448E;
+  color: #242424;
+  box-shadow: 0 2px 8px rgba(36, 36, 36, 0.04);
+}
+
+[data-brand="tactica"] .msg.user {
+  background: #BA448E;
+  color: #FFFFFF;
+  border: none;
+  box-shadow: 0 4px 12px rgba(186, 68, 142, 0.22);
+}
+
+[data-brand="tactica"] .msg.bot .msg-time {
+  color: #6b7280;
+}
+
+[data-brand="tactica"] .msg.user .msg-time {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+[data-brand="tactica"] .msg-meta {
+  color: #6b7280;
+  border-top-color: #E2E8F0;
+}
+
+[data-brand="tactica"] .btn-copy-msg {
+  background: #F8F9FA;
+  border: 1px solid #E2E8F0;
+  color: #4b5563;
+}
+
+[data-brand="tactica"] .btn-copy-msg:hover {
+  border-color: #BA448E;
+  color: #BA448E;
+}
+
+[data-brand="tactica"] .msg-content h1,
+[data-brand="tactica"] .msg-content h2,
+[data-brand="tactica"] .msg-content h3,
+[data-brand="tactica"] .msg-content strong {
+  color: #242424;
+}
+
+[data-brand="tactica"] .msg.user .msg-content strong {
+  color: #FFFFFF;
+}
+
+[data-brand="tactica"] .msg-content h3 {
+  color: #BA448E;
+}
+
+[data-brand="tactica"] .msg-content code {
+  background: #F1F5F9;
+  color: #BA448E;
+}
+
+[data-brand="tactica"] .msg-content pre {
+  background: #F8F9FA;
+  border: 1px solid #E2E8F0;
+  color: #242424;
+}
+
+[data-brand="tactica"] .msg-content table {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+}
+
+[data-brand="tactica"] .msg-content th {
+  background: #BA448E;
+  color: #FFFFFF;
+  border-bottom: 2px solid #E4A900;
+}
+
+[data-brand="tactica"] .msg-content td {
+  color: #242424;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+[data-brand="tactica"] .msg-content tr:nth-child(even) td {
+  background: #F8F9FA;
+}
+
+/* Charts & Maps */
+[data-brand="tactica"] .sos-viz-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-top: 3px solid #BA448E;
+}
+
+[data-brand="tactica"] .sos-viz-title {
+  color: #242424;
+}
+
+[data-brand="tactica"] .sos-viz-sub {
+  color: #6b7280;
+}
+
+[data-brand="tactica"] .sos-viz-btn {
+  background: #F8F9FA;
+  border: 1px solid #CBD5E1;
+  color: #242424;
+}
+
+[data-brand="tactica"] .sos-viz-btn.active,
+[data-brand="tactica"] .sos-viz-btn:hover {
+  background: #BA448E;
+  border-color: #BA448E;
+  color: #FFFFFF;
+}
+
+/* Composer & KPI Popover & Mic */
+[data-brand="tactica"] .input-bar {
+  background: #FFFFFF;
+  border-top: 1px solid #E2E8F0;
+}
+
+[data-brand="tactica"] .input-bar input {
+  background: #F8F9FA;
+  border: 1px solid #CBD5E1;
+  color: #242424;
+}
+
+[data-brand="tactica"] .input-bar input::placeholder {
+  color: #909090;
+}
+
+[data-brand="tactica"] .input-bar input:focus {
+  background: #FFFFFF;
+  border-color: #BA448E;
+  box-shadow: 0 0 0 3px rgba(186, 68, 142, 0.14);
+}
+
+[data-brand="tactica"] .btn-kpi-trigger,
+[data-brand="tactica"] .btn-mic {
+  background: #F8F9FA;
+  border: 1px solid #CBD5E1;
+  color: #242424;
+}
+
+[data-brand="tactica"] .btn-kpi-trigger:hover:not(:disabled),
+[data-brand="tactica"] .btn-kpi-trigger.active,
+[data-brand="tactica"] .btn-mic:hover:not(:disabled) {
+  border-color: #BA448E;
+  background: rgba(186, 68, 142, 0.1);
+  color: #BA448E;
+}
+
+[data-brand="tactica"] .btn-mic.recording {
+  background: #dc2626;
+  border-color: #ef4444;
+  color: #FFFFFF;
+}
+
+[data-brand="tactica"] .btn-mic-cancel {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  color: #4b5563;
+}
+
+[data-brand="tactica"] .kpi-popover {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  box-shadow: 0 20px 50px rgba(36, 36, 36, 0.16);
+}
+
+[data-brand="tactica"] .kpi-popover-header {
+  background: #F8F9FA;
+  border-bottom: 1px solid #E2E8F0;
+  color: #242424;
+}
+
+[data-brand="tactica"] .kpi-popover-hint {
+  color: #6b7280;
+}
+
+[data-brand="tactica"] .kpi-roles-col {
+  background: #F8F9FA;
+  border-right: 1px solid #E2E8F0;
+}
+
+[data-brand="tactica"] .kpi-role-btn {
+  color: #242424;
+}
+
+[data-brand="tactica"] .kpi-role-btn:hover,
+[data-brand="tactica"] .kpi-role-btn.active {
+  background: rgba(186, 68, 142, 0.12);
+  color: #BA448E;
+}
+
+[data-brand="tactica"] .kpi-item-btn {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  color: #242424;
+}
+
+[data-brand="tactica"] .kpi-item-btn:hover {
+  border-color: #BA448E;
+  background: rgba(186, 68, 142, 0.06);
+}
+
+[data-brand="tactica"] .kpi-item-desc {
+  color: #6b7280;
+}
+
+/* Footer, Disclaimer, Modal, Admin */
+[data-brand="tactica"] .ai-disclaimer-bar {
+  background: #FFFBEB;
+  border-top: 1px solid #FDE68A;
+  color: #78350F;
+}
+
+[data-brand="tactica"] .chat-footer {
+  background: #FFFFFF;
+  border-top: 1px solid #E2E8F0;
+  color: #6b7280;
+}
+
+[data-brand="tactica"] .modal-box {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  color: #242424;
+}
+
+[data-brand="tactica"] .modal-header {
+  border-bottom: 1px solid #E2E8F0;
+  color: #242424;
+}
+
+[data-brand="tactica"] .modal-body h3 {
+  color: #BA448E;
+}
+
+[data-brand="tactica"] .modal-body p,
+[data-brand="tactica"] .modal-body li {
+  color: #374151;
+}
+
+[data-brand="tactica"] .modal-alert {
+  background: #FFFBEB;
+  border: 1px solid #E4A900;
+  color: #78350F;
+}
+
+[data-brand="tactica"] .admin-shell {
+  background: #F8F9FA;
+  color: #242424;
+}
+
+[data-brand="tactica"] .admin-card,
+[data-brand="tactica"] .stat-card,
+[data-brand="tactica"] .admin-table-wrap {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  color: #242424;
+}
+
+[data-brand="tactica"] .admin-table th {
+  background: #BA448E;
+  color: #FFFFFF;
+}
+
+[data-brand="tactica"] .admin-table td {
+  color: #242424;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+[data-brand="tactica"] .admin-tab {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  color: #242424;
+}
+
+[data-brand="tactica"] .admin-tab.active {
+  background: #BA448E;
+  border-color: #BA448E;
+  color: #FFFFFF;
+}
+
+[data-brand="tactica"] .voice-error-banner {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+}
+
+[data-brand="tactica"] .voice-error-close {
+  color: #B91C1C;
+}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { loginRequest } from '../lib/api.js';
+import { BRAND } from '../config/brand.js';
 
 export function LoginPage({ onLoginSuccess, onOpenTerms, termsAccepted, setTermsAccepted }) {
   const [username, setUsername] = useState('');
@@ -26,13 +27,13 @@ export function LoginPage({ onLoginSuccess, onOpenTerms, termsAccepted, setTerms
       <div className="login-card">
         <div className="brand-header">
           <div className="brand-badge">
-            <img src="./sos-logo.png" alt="Soluciones Open Source" />
+            <img src={BRAND.logoLogin} alt={BRAND.companyName} />
           </div>
-          <h1>Soluciones Open Source</h1>
+          <h1>{BRAND.companyName}</h1>
           <p>
-            SoSIA — Asistente Gerencial IA para Odoo ERP
+            {BRAND.subtitle}
             <br />
-            Libere el potencial de crecimiento de su negocio
+            {BRAND.tagline}
           </p>
         </div>
 
@@ -42,7 +43,7 @@ export function LoginPage({ onLoginSuccess, onOpenTerms, termsAccepted, setTerms
             <input
               id="username"
               type="text"
-              placeholder="Ej. admin, kaiteki, tactica..."
+              placeholder={BRAND.loginPlaceholder}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -91,11 +92,13 @@ export function LoginPage({ onLoginSuccess, onOpenTerms, termsAccepted, setTerms
         <div className="login-footer">
           ¿Necesitas activar IA en tu Odoo? Escríbenos a{' '}
           <a
-            href="https://wa.me/573053162229?text=Hola%20Soluciones%20Open%20Source,%20quiero%20informaci%C3%B3n%20sobre%20el%20Asistente%20IA%20para%20Odoo"
+            href={`https://wa.me/${BRAND.whatsappDigits}?text=${encodeURIComponent(
+              `Hola ${BRAND.companyName}, quiero información sobre el Asistente IA para Odoo`
+            )}`}
             target="_blank"
             rel="noreferrer"
           >
-            WhatsApp +57 305 316 2229
+            WhatsApp {BRAND.whatsappDisplay}
           </a>
         </div>
       </div>

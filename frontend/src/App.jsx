@@ -6,6 +6,7 @@ import { AdminPanel } from './pages/AdminPanel.jsx';
 import { TermsModal } from './components/TermsModal.jsx';
 import { downloadChatPdf, downloadChatTxt } from './lib/exportUtils.js';
 import { fetchChatTenants, logoutRequest } from './lib/api.js';
+import { BRAND } from './config/brand.js';
 
 function generateSessionId() {
   return 'sess_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now();
@@ -15,13 +16,13 @@ function buildWelcomeMessage(username, companyName, odooVersion) {
   return {
     id: `welcome_${Date.now()}`,
     role: 'bot',
-    roleLabel: 'Asistente SOS IA',
+    roleLabel: BRAND.assistantLabel,
     time: new Date().toLocaleTimeString('es-CO', {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
     }),
-    text: `Hola **${username}**, bienvenido a **SoSIA**, el Asistente Gerencial IA de **Soluciones Open Source** conectado en vivo a **${companyName}** (Odoo ${odooVersion || '18'}).\n¿Qué información de facturas, ventas, tesorería, proyectos, manufactura o inventario deseas consultar hoy?`,
+    text: `Hola **${username}**, bienvenido a **${BRAND.appName}**, el Asistente Gerencial IA de **${BRAND.companyName}** conectado en vivo a **${companyName}** (Odoo ${odooVersion || '18'}).\n¿Qué información de facturas, ventas, tesorería, proyectos, manufactura o inventario deseas consultar hoy?`,
     meta: '',
   };
 }
@@ -73,11 +74,11 @@ export default function App() {
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
     if (isIos) {
       window.alert(
-        'Para instalar SoSIA en iPhone/iPad: toca el botón Compartir (cuadro con flecha arriba) en Safari y selecciona "Agregar a pantalla de inicio".'
+        `Para instalar ${BRAND.appName} en iPhone/iPad: toca el botón Compartir (cuadro con flecha arriba) en Safari y selecciona "Agregar a pantalla de inicio".`
       );
     } else {
       window.alert(
-        'Para instalar SoSIA: abre el menú del navegador (⋮) y selecciona "Instalar aplicación" o "Agregar a pantalla de inicio".'
+        `Para instalar ${BRAND.appName}: abre el menú del navegador (⋮) y selecciona "Instalar aplicación" o "Agregar a pantalla de inicio".`
       );
     }
   }
@@ -197,7 +198,7 @@ export default function App() {
       return {
         pct: 25,
         label: 'Plan Ilimitado',
-        barBg: 'linear-gradient(90deg, #10b981, #E17726)',
+        barBg: BRAND.quotaUnlimitedBg,
         alert: null,
       };
     }
@@ -225,16 +226,16 @@ export default function App() {
     return {
       pct,
       label: `${pct}% de ${limitText}${cutInfo}`,
-      barBg: 'linear-gradient(90deg, #10b981, #E17726)',
+      barBg: BRAND.quotaUnlimitedBg,
       alert: null,
     };
   }, [session]);
 
   const waLink = useMemo(() => {
     const msg = encodeURIComponent(
-      `Hola Soluciones Open Source, deseo ampliar mi plan o recargar tokens de IA para mi usuario "${session?.username || ''}" de la empresa "${activeTenant?.company_name || session?.company_name || ''}".`
+      `Hola ${BRAND.companyName}, deseo ampliar mi plan o recargar tokens de IA para mi usuario "${session?.username || ''}" de la empresa "${activeTenant?.company_name || session?.company_name || ''}".`
     );
-    return `https://wa.me/573053162229?text=${msg}`;
+    return `https://wa.me/${BRAND.whatsappDigits}?text=${msg}`;
   }, [session, activeTenant]);
 
   return (
@@ -250,14 +251,14 @@ export default function App() {
         <div className="app-shell">
           <header className="top-bar">
             <div className="tenant-info">
-              <div className="sos-mini-logo" title="Soluciones Open Source">
-                <img src="./sos-logo.png" alt="Soluciones Open Source" />
+              <div className="sos-mini-logo" title={BRAND.companyName}>
+                <img src={BRAND.logoMini} alt={BRAND.companyName} />
               </div>
               <div>
                 {session.role === 'admin' && availableTenants.length > 0 ? (
                   <div className="tenant-selector-row">
                     <span className="status-dot" />
-                    <Building2 size={14} style={{ color: '#E17726', flexShrink: 0 }} />
+                    <Building2 size={14} style={{ color: BRAND.primaryHex, flexShrink: 0 }} />
                     <select
                       className="tenant-selector"
                       value={activeTenant?.id || ''}
@@ -344,7 +345,7 @@ export default function App() {
                   type="button"
                   className="btn-action"
                   onClick={handleInstallApp}
-                  title="Instalar SoSIA como aplicación en tu celular o PC"
+                  title={`Instalar ${BRAND.appName} como aplicación en tu celular o PC`}
                 >
                   <Smartphone size={14} /> Instalar App
                 </button>
@@ -392,17 +393,17 @@ export default function App() {
 
           <footer className="chat-footer">
             <span>
-              Soluciones Open Source — Expertos en Odoo 18 Community & IA |{' '}
+              {BRAND.footerTagline} |{' '}
               <button type="button" className="link-terms" onClick={() => setTermsOpen(true)}>
                 ⚖️ Términos y Condiciones
               </button>
             </span>
             <span>
               Mesa de Ayuda:{' '}
-              <a href="https://wa.me/573053162229" target="_blank" rel="noreferrer">
-                +57 305 316 2229
+              <a href={`https://wa.me/${BRAND.whatsappDigits}`} target="_blank" rel="noreferrer">
+                {BRAND.whatsappDisplay}
               </a>{' '}
-              | <a href="mailto:luis.varon@solucionesos.com">luis.varon@solucionesos.com</a>
+              | <a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a>
             </span>
           </footer>
         </div>

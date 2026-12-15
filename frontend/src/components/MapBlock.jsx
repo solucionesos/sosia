@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { BRAND } from '../config/brand.js';
 
 // Built-in fast coordinate lookup for Colombian & major international cities/countries
 // so maps render immediately even when res.partner.partner_latitude is 0 in Odoo.
@@ -176,16 +177,16 @@ export function MapBlock({ spec }) {
           radius,
           color: '#FFFFFF',
           weight: 2,
-          fillColor: '#E17726',
+          fillColor: BRAND.mapPinHex,
           fillOpacity: 0.88,
         }).addTo(map);
 
         const locationStr = [m.city, m.country].filter(Boolean).join(', ');
         const popupHtml = `
-          <div style="font-family:Poppins,sans-serif;min-width:160px;color:#2e1f14">
-            <div style="font-weight:700;color:#51344D;font-size:13px">${escapeText(m.name || 'Ubicación')}</div>
+          <div style="font-family:${BRAND.isLight ? 'Montserrat,Aptos,sans-serif' : 'Poppins,sans-serif'};min-width:160px;color:#242424">
+            <div style="font-weight:700;color:${BRAND.pdf.titleHex};font-size:13px">${escapeText(m.name || 'Ubicación')}</div>
             ${locationStr ? `<div style="font-size:11px;color:#666;margin-top:2px">📍 ${escapeText(locationStr)}</div>` : ''}
-            ${m.label ? `<div style="font-weight:700;color:#E17726;font-size:12px;margin-top:4px">${escapeText(m.label)}</div>` : ''}
+            ${m.label ? `<div style="font-weight:700;color:${BRAND.primaryHex};font-size:12px;margin-top:4px">${escapeText(m.label)}</div>` : ''}
             ${m.detail ? `<div style="font-size:11px;color:#444;margin-top:2px">${escapeText(m.detail)}</div>` : ''}
           </div>
         `;

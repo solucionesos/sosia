@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { pool } from '../db/pool.js';
+import { config } from '../config.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isQuotaExceeded } from '../utils/billing.js';
 import { runOdooAgentTurn, clearEphemeralSession } from '../services/agentService.js';
@@ -46,7 +47,7 @@ function validateTenantCanChat(actingTenant, targetTenant) {
       message:
         actingTenant.role === 'admin'
           ? '⚠️ Selecciona un tenant con endpoint MCP configurado en el selector superior (o configúralo en el panel Admin).'
-          : '⚠️ Tu cuenta aún no tiene un servidor MCP de Odoo configurado. Contacta al administrador o a Soporte de Soluciones Open Source (+57 305 316 2229).',
+          : `⚠️ Tu cuenta aún no tiene un servidor MCP de Odoo configurado. Contacta al administrador o a Soporte de ${config.brandName} (${config.brandSupportWhatsapp}).`,
     };
   }
 
@@ -57,7 +58,7 @@ function validateTenantCanChat(actingTenant, targetTenant) {
     return {
       ok: false,
       status: 429,
-      message: `⚠️ Has alcanzado el 100% del límite mensual de consultas de tu plan (${used} / ${limit} tokens).\n\n🚀 **Solicita una recarga o amplía tu plan ahora mismo escribiendo a Soluciones Open Source por WhatsApp al +57 305 316 2229**.`,
+      message: `⚠️ Has alcanzado el 100% del límite mensual de consultas de tu plan (${used} / ${limit} tokens).\n\n🚀 **Solicita una recarga o amplía tu plan ahora mismo escribiendo a ${config.brandName} por WhatsApp al ${config.brandSupportWhatsapp}**.`,
     };
   }
 

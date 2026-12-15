@@ -14,6 +14,7 @@ import {
 } from 'chart.js';
 import { Bar, Line, Pie, Doughnut } from 'react-chartjs-2';
 import { Download } from 'lucide-react';
+import { BRAND } from '../config/brand.js';
 
 ChartJS.register(
   CategoryScale,
@@ -28,18 +29,7 @@ ChartJS.register(
   Filler
 );
 
-const SOS_PALETTE = [
-  '#E17726', // Naranja SOS
-  '#10b981', // Verde esmeralda
-  '#3b82f6', // Azul
-  '#f59e0b', // Ámbar
-  '#a855f7', // Violeta
-  '#ec4899', // Rosa
-  '#14b8a6', // Turquesa
-  '#f97316', // Naranja claro
-  '#6366f1', // Índigo
-  '#84cc16', // Lima
-];
+const SOS_PALETTE = BRAND.chartPalette;
 
 const CHART_TYPES = [
   { id: 'bar', label: 'Barras' },
@@ -67,7 +57,7 @@ export function ChartBlock({ spec }) {
           label: ds.label || 'Valor',
           data: ds.data || [],
           backgroundColor: bgColors,
-          borderColor: 'rgba(30, 19, 27, 0.9)',
+          borderColor: BRAND.isLight ? '#ffffff' : 'rgba(30, 19, 27, 0.9)',
           borderWidth: 1.5,
           borderRadius: isCircular ? 0 : 6,
         };
@@ -97,15 +87,15 @@ export function ChartBlock({ spec }) {
           display: isCircular || (spec.datasets?.length || 0) > 1,
           position: isCircular ? 'right' : 'top',
           labels: {
-            color: '#f5f2f0',
-            font: { family: 'Poppins, sans-serif', size: 11 },
+            color: BRAND.isLight ? '#242424' : '#f5f2f0',
+            font: { family: BRAND.isLight ? 'Montserrat, Aptos, sans-serif' : 'Poppins, sans-serif', size: 11 },
           },
         },
         tooltip: {
-          backgroundColor: 'rgba(36, 22, 34, 0.95)',
-          titleColor: '#E17726',
+          backgroundColor: BRAND.isLight ? 'rgba(36, 36, 36, 0.96)' : 'rgba(36, 22, 34, 0.95)',
+          titleColor: BRAND.primaryHex,
           bodyColor: '#FFFFFF',
-          borderColor: 'rgba(225, 119, 38, 0.5)',
+          borderColor: BRAND.isLight ? 'rgba(186, 68, 142, 0.55)' : 'rgba(225, 119, 38, 0.5)',
           borderWidth: 1,
           callbacks: {
             label: (ctx) => {
@@ -120,12 +110,12 @@ export function ChartBlock({ spec }) {
         ? {}
         : {
             x: {
-              ticks: { color: '#dfd6dd', font: { size: 11 } },
-              grid: { color: 'rgba(255, 255, 255, 0.06)' },
+              ticks: { color: BRAND.isLight ? '#374151' : '#dfd6dd', font: { size: 11 } },
+              grid: { color: BRAND.isLight ? 'rgba(36, 36, 36, 0.08)' : 'rgba(255, 255, 255, 0.06)' },
             },
             y: {
-              ticks: { color: '#dfd6dd', font: { size: 11 } },
-              grid: { color: 'rgba(255, 255, 255, 0.08)' },
+              ticks: { color: BRAND.isLight ? '#374151' : '#dfd6dd', font: { size: 11 } },
+              grid: { color: BRAND.isLight ? 'rgba(36, 36, 36, 0.1)' : 'rgba(255, 255, 255, 0.08)' },
             },
           },
     }),
