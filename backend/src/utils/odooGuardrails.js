@@ -393,6 +393,7 @@ export function translateFieldName(model, fieldExpr, verNum = 18) {
     if (mapped === 'invoice_payment_state') mapped = 'payment_state';
     if (mapped === 'mail_sent' || mapped === 'is_sent' || mapped === 'sent') mapped = 'is_move_sent';
   } else if (model === 'account.move.line') {
+    if (mapped === 'product_uom_qty') mapped = 'quantity';
     if (verNum <= 15) {
       if (mapped === 'account_type') mapped = 'account_id.internal_type';
     } else {
@@ -597,9 +598,9 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
       }
     }
 
-    // 4b. Date/datetime range mistake: ["date", "in", ["2026-10-01", "2026-12-31"]] -> >= start AND <= end
+    // 4b. Date/datetime range mistake: ["date", "in"/"&"/"between", ["2026-10-01", "2026-12-31"]] -> >= start AND <= end
     if (
-      op === 'in' &&
+      (op === 'in' || op === '&' || op === 'between' || op === 'range') &&
       Array.isArray(val) &&
       val.length === 2 &&
       typeof val[0] === 'string' &&
@@ -857,15 +858,24 @@ export function sanitizeMcpToolArgs(
       args.groupby = args.groupby.map((g) => translateFieldName(model, g, verNum));
     }
 
+    const normalizeAggExpr = (rawAgg) => {
+      let expr = String(rawAgg || '').trim();
+      if (!expr) return '';
+      if (expr === '__count') return '__count';
+      // Flip reversed LLM syntax: "sum:product_uom_qty" -> "product_uom_qty:sum"
+      const revMatch = expr.match(/^(sum|avg|min|max|count|count_distinct|array_agg|bool_and|bool_or):([a-zA-Z0-9_.]+)$/i);
+      if (revMatch) {
+        expr = `${revMatch[2]}:${revMatch[1].toLowerCase()}`;
+      }
+      // Drop bare field names without an aggregate operator (e.g. "product_id") that crash Odoo read_group
+      if (!expr.includes(':')) return '';
+      return translateFieldName(model, expr, verNum);
+    };
+
     if (verNum >= 19) {
       // Odoo 19 formatted_read_group requires '__count' explicitly to return record counts per group!
       const cleanedAggs = Array.isArray(args.aggregates)
-        ? args.aggregates
-            .map((a) => {
-              const trimmed = String(a || '').trim();
-              return trimmed === '__count' ? '__count' : translateFieldName(model, trimmed, verNum);
-            })
-            .filter(Boolean)
+        ? args.aggregates.map(normalizeAggExpr).filter(Boolean)
         : [];
       if (!cleanedAggs.includes('__count')) {
         cleanedAggs.unshift('__count');
@@ -874,11 +884,12 @@ export function sanitizeMcpToolArgs(
     } else if (Array.isArray(args.aggregates)) {
       const cleanedAggs = args.aggregates
         .filter((a) => String(a || '').trim() !== '__count')
-        .map((a) => translateFieldName(model, a, verNum));
+        .map(normalizeAggExpr)
+        .filter(Boolean);
       if (cleanedAggs.length === 0) {
         delete args.aggregates;
       } else {
-        args.aggregates = cleanedAggs;
+        args.aggregates = [...new Set(cleanedAggs)];
       }
     }
 
@@ -898,9 +909,9 @@ export function sanitizeMcpToolArgs(
       }
     }
 
-    // Odoo 19 formatted_read_group requires `order` terms to match an exact aggregate (e.g. `price_subtotal:sum desc`)
-    // or an exact groupby spec (e.g. `invoice_date:month asc`). Auto-rewrite bare field names to prevent retry loops!
-    if (verNum >= 19 && typeof args.order === 'string' && args.order.trim() !== '') {
+    // Odoo 18+ read_group / formatted_read_group requires `order` terms to match an exact aggregate (e.g. `price_subtotal:sum desc`)
+    // or an exact groupby spec (e.g. `date:month asc`). Auto-rewrite bare field names to prevent retry loops!
+    if (verNum >= 18 && typeof args.order === 'string' && args.order.trim() !== '') {
       const validGroupby = new Set(args.groupby || []);
       const validAggs = Array.isArray(args.aggregates) ? args.aggregates : [];
       const fixedClauses = [];

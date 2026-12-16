@@ -442,5 +442,28 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
       ['move_id.move_type', 'in', ['out_invoice', 'out_refund', 'in_invoice', 'in_refund']],
       ['parent_state', '=', 'posted'],
     ]);
+
+    // aggregate_records recovers reversed sum:product_uom_qty -> quantity:sum, drops bare field, rewrites & date range and order
+    const badAgg18 = sanitizeMcpToolArgs(
+      'aggregate_records',
+      {
+        model: 'account.move.line',
+        groupby: ['date:month'],
+        aggregates: ['product_id', 'sum:product_uom_qty'],
+        domain: [
+          ['partner_id', 'in', [61]],
+          ['date', '&', ['2026-06-01', '2026-12-31']],
+        ],
+        order: 'date asc',
+      },
+      { verNum: 18 }
+    );
+    assert.deepEqual(badAgg18.aggregates, ['quantity:sum']);
+    assert.deepEqual(badAgg18.domain, [
+      ['partner_id', 'in', [61]],
+      ['date', '>=', '2026-06-01'],
+      ['date', '<=', '2026-12-31'],
+    ]);
+    assert.equal(badAgg18.order, 'date:month asc');
   });
 });
