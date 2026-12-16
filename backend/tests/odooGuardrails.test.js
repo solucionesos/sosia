@@ -511,5 +511,16 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
       ['order_id.date_order', '>=', '2026-06-16'],
     ]);
     assert.equal(solAgg18.order, 'product_uom_qty:sum desc');
+
+    // 4-element ["date", "between", start, end] tuple is rewritten to >= start AND <= end
+    const betweenDom = normalizeDomainForVersion(
+      'account.move.line',
+      [['date', 'between', '2026-07-01', '2026-12-31']],
+      18
+    );
+    assert.deepEqual(betweenDom, [
+      ['date', '>=', '2026-07-01'],
+      ['date', '<=', '2026-12-31'],
+    ]);
   });
 });

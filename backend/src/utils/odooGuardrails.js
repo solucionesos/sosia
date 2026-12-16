@@ -483,6 +483,18 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
       continue;
     }
 
+    // Recover 4-element range tuple: ["date", "between", "2026-07-01", "2026-12-31"] -> >= start AND <= end
+    if (
+      tuple.length === 4 &&
+      typeof tuple[0] === 'string' &&
+      typeof tuple[1] === 'string' &&
+      /^(between|range|in|&)$/i.test(tuple[1].trim())
+    ) {
+      const translated = translateFieldName(model, tuple[0].trim(), verNum);
+      result.push([translated, '>=', tuple[2]], [translated, '<=', tuple[3]]);
+      continue;
+    }
+
     // Recover 4-element LLM tuple mistake: ["date", "=", ">=", "2026-06-16"] -> ["date", ">=", "2026-06-16"]
     if (
       tuple.length === 4 &&
