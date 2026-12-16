@@ -32,6 +32,7 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
     currencySummary = '',
     defaultCurrencyCode = '',
     isMultiCurrency = false,
+    sessionEntitiesSummary = '',
     userMessage = '',
   } = options;
 
@@ -67,6 +68,12 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
       badges.push(`${m}[${ops || 'r'}]`);
     }
     dynamicContextLines.push(`MCP HABILITADO (r=read,c=create,w=write,u=unlink): ${badges.join(', ')}`);
+  }
+
+  if (sessionEntitiesSummary) {
+    dynamicContextLines.push(
+      `ENTIDADES YA RESUELTAS EN ESTA SESIÓN (reutiliza estos IDs exactos en preguntas de seguimiento sin adivinar): ${sessionEntitiesSummary}`
+    );
   }
 
   if (tenant.custom_prompt && String(tenant.custom_prompt).trim() !== '') {
@@ -108,6 +115,7 @@ REGLAS MCP:
 1. Totales/conteos/rankings -> SIEMPRE aggregate_records (nunca sumes páginas parciales de search_records ni envíes groupby:[]). Fechas groupby con :day/:month/:year. Listados -> search_records con fields concretos, order y limit (15-50); indica si total > mostrados.
 2. Dominios JSON con booleanos true/false. Campos date="YYYY-MM-DD"; campos datetime en UTC (usa los rangos abajo). Cuando pidan "hoy", "este mes" o "mes anterior", TODA consulta de ventas/facturas/pagos DEBE llevar obligatoriamente el filtro de fecha exacto de TIEMPO (nunca devuelvas totales históricos sin fecha). Para buscar clientes/productos por nombre, teléfono, correo o NIT usa SIEMPRE "ilike" y resuelve primero su id en res.partner antes de consultar sus pedidos o facturas.
 3. NO llames get_fields salvo para campos x_* desconocidos. Los campos many2one (user_id, partner_id, currency_id, product_id) ya devuelven [ID, "Nombre"]; usa SIEMPRE ese nombre exacto y NUNCA busques un user_id en res.partner (sus IDs no coinciden). Si un modelo no está en MCP HABILITADO, infórmalo directamente indicando qué modelo/permiso activar y PROHIBIDO simularlo o inventar datos con account.move (especialmente stock.quant, stock.picking, mrp.production y pos.order). NUNCA sumes montos de divisas distintas (ej. DOP + USD) en una columna Total.
+4. FIDELIDAD ESTRICTA: PROHIBIDO inventar, repetir o estimar cantidades, precios unitarios, subtotales o fechas que NO estén literalmente en la respuesta JSON de la herramienta. En preguntas de seguimiento sobre facturas/fechas de productos o unidades previas, consulta SIEMPRE account.move.line con ["product_id","in",IDS_PRODUCTO] + ["partner_id","in",IDS_CLIENTE] (NUNCA account.move sin product_id).
 ${moduleDocs}${actionsBlock}${vizText}
 
 CONTEXTO ACTUAL:

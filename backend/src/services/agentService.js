@@ -25,19 +25,76 @@ export function clearEphemeralSession(username, sessionId) {
   sessionStore.delete(`${username}_${sessionId}`);
 }
 
-function getSessionHistory(username, sessionId) {
+function getSessionEntry(username, sessionId) {
   const key = `${username}_${sessionId}`;
   const entry = sessionStore.get(key);
-  if (!entry) return [];
+  if (!entry) return { messages: [], entities: {} };
   entry.updatedAt = Date.now();
-  return entry.messages;
+  return {
+    messages: entry.messages || [],
+    entities: entry.entities || {},
+  };
 }
 
-function saveSessionHistory(username, sessionId, messages) {
+function saveSessionEntry(username, sessionId, messages, entities = {}) {
   const key = `${username}_${sessionId}`;
   // Keep sliding window of last N messages (matching Window Buffer Memory contextWindowLength = 50)
   const trimmed = messages.slice(-config.llmMemoryWindow);
-  sessionStore.set(key, { messages: trimmed, updatedAt: Date.now() });
+  sessionStore.set(key, { messages: trimmed, entities, updatedAt: Date.now() });
+}
+
+function recordEntity(map, model, id, label) {
+  const numId = Number(id);
+  const text = String(label || '').trim();
+  if (!Number.isFinite(numId) || numId <= 0 || !text) return;
+  if (!map[model]) map[model] = new Map();
+  map[model].set(numId, text.slice(0, 90));
+}
+
+function captureEntitiesFromToolOutput(parsedArgs, toolOutput, turnEntities, lineEntities) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(toolOutput));
+  } catch {
+    return;
+  }
+  const rows = Array.isArray(parsed?.records)
+    ? parsed.records
+    : Array.isArray(parsed?.groups)
+      ? parsed.groups
+      : [];
+  if (rows.length === 0) return;
+
+  const model = parsedArgs?.model || '';
+  const isLineModel =
+    model === 'account.move.line' || model === 'sale.order.line' || model === 'purchase.order.line';
+
+  for (const row of rows.slice(0, 30)) {
+    if (!row || typeof row !== 'object') continue;
+    if (model === 'res.partner' && row.id) {
+      recordEntity(turnEntities, 'res.partner', row.id, row.name || row.display_name);
+    } else if (model === 'product.product' && row.id) {
+      recordEntity(turnEntities, 'product.product', row.id, row.display_name || row.name);
+    }
+
+    if (Array.isArray(row.partner_id) && row.partner_id.length >= 2) {
+      recordEntity(isLineModel ? lineEntities : turnEntities, 'res.partner', row.partner_id[0], row.partner_id[1]);
+    }
+    if (Array.isArray(row.product_id) && row.product_id.length >= 2) {
+      recordEntity(isLineModel ? lineEntities : turnEntities, 'product.product', row.product_id[0], row.product_id[1]);
+    }
+  }
+}
+
+function formatSessionEntitiesSummary(entities = {}) {
+  const parts = [];
+  for (const model of ['res.partner', 'product.product']) {
+    const entries = Array.isArray(entities[model]) ? entities[model] : [];
+    if (entries.length === 0) continue;
+    const formatted = entries.slice(0, 12).map(([id, label]) => `${id}="${label}"`).join(', ');
+    parts.push(`${model}: [${formatted}]`);
+  }
+  return parts.join(' | ');
 }
 
 /**
@@ -66,7 +123,9 @@ export async function runOdooAgentTurn({
   const mcpSession = await createTenantMcpSession(tenant);
 
   // Build version-aware & module-aware system prompt enriched with live MCP metadata
-  const priorHistory = getSessionHistory(memKey, sessionId);
+  const sessionEntry = getSessionEntry(memKey, sessionId);
+  const priorHistory = sessionEntry.messages;
+  const sessionEntitiesSummary = formatSessionEntitiesSummary(sessionEntry.entities);
   const recentTextContext = [
     ...priorHistory.filter((m) => m.role === 'user').slice(-3).map((m) => m.content),
     userMessage,
@@ -79,8 +138,12 @@ export async function runOdooAgentTurn({
     currencySummary: mcpSession.meta?.currencySummary || '',
     defaultCurrencyCode: mcpSession.meta?.defaultCurrencyCode || '',
     isMultiCurrency: Boolean(mcpSession.meta?.isMultiCurrency),
+    sessionEntitiesSummary,
     userMessage: recentTextContext,
   });
+
+  const turnEntities = {};
+  const lineEntities = {};
 
   const turnTools = selectToolsForTurn(mcpSession.tools, {
     wantsAction: hasActionIntent(recentTextContext),
@@ -163,6 +226,7 @@ export async function runOdooAgentTurn({
         let toolOutput;
         try {
           toolOutput = await mcpSession.callTool(toolName, parsedArgs);
+          captureEntitiesFromToolOutput(parsedArgs, toolOutput, turnEntities, lineEntities);
         } catch (toolErr) {
           toolOutput = JSON.stringify({
             error: true,
@@ -194,13 +258,22 @@ export async function runOdooAgentTurn({
       if (llmIterations === 0) llmIterations = 1;
     }
 
-    // Store only clean user + final assistant text in ephemeral memory window
+    // Store only clean user + final assistant text plus compact resolved entity IDs in ephemeral memory
+    const updatedEntities = { ...sessionEntry.entities };
+    for (const model of ['res.partner', 'product.product']) {
+      // Prefer exact IDs that matched transactional lines over broad search candidates
+      const preferred = lineEntities[model]?.size ? lineEntities[model] : turnEntities[model];
+      if (preferred && preferred.size > 0) {
+        updatedEntities[model] = [...preferred.entries()].slice(0, 12);
+      }
+    }
+
     const updatedHistory = [
       ...priorHistory,
       { role: 'user', content: userMessage },
       { role: 'assistant', content: finalReply },
     ];
-    saveSessionHistory(memKey, sessionId, updatedHistory);
+    saveSessionEntry(memKey, sessionId, updatedHistory, updatedEntities);
 
     return {
       executionId,
