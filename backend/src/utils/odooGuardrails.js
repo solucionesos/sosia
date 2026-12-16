@@ -195,6 +195,26 @@ export function buildRelaxedSearchDomain(model, domain) {
 
     // Product variant fallback: in Odoo, product.product.name only holds template name,
     // while color/size/length live in product_template_attribute_value_ids.name.
+    // Also handle default_code with decimal meter like "1.20" -> "120".
+    if (
+      model === 'product.product' &&
+      field === 'default_code' &&
+      (op === 'ilike' || op === 'like' || op === '=') &&
+      typeof val === 'string'
+    ) {
+      const mDec = val.trim().match(/^(\d+)[.,](\d{2})$/);
+      if (mDec) {
+        const cmStr = String(Number(mDec[1]) * 100 + Number(mDec[2]));
+        relaxed.push(
+          '|',
+          ['default_code', 'ilike', cmStr],
+          ['product_template_attribute_value_ids.name', 'ilike', cmStr]
+        );
+        changed = true;
+        continue;
+      }
+    }
+
     if (
       model === 'product.product' &&
       (field === 'name' || field === 'display_name') &&
