@@ -101,7 +101,7 @@ export const ODOO_MODULES = [
 - Nota: stock.* no está habilitado en MCP; para cantidades/unidades vendidas o facturadas de un producto a un cliente usa account.move.line o sale.order.line (NO pidas stock.move).`
       }
 - product.product/template: id,name,display_name,default_code,categ_id,list_price,standard_price,uom_id,${prodType}${hasStock ? ',qty_available' : ''}. (Agrupar por categ_id solo en product.template).
-- Variantes en product.product (CRÍTICO): "name" SOLO guarda el nombre de la plantilla (NO incluye color, talla ni medida). Para buscar una variante usa ["name","ilike","NOMBRE_BASE"] + ["product_template_attribute_value_ids.name","ilike","VALOR"] (un filtro por cada atributo, ej. "negro" y "120" si el usuario escribe "1.20") o ["default_code","ilike","CODIGO"], y SIEMPRE incluye display_name y default_code en fields.`;
+- Variantes en product.product (CRÍTICO): "name" SOLO guarda el nombre de la plantilla (NO incluye color, talla ni medida). Para buscar una variante usa ["name","ilike","NOMBRE_BASE"] + ["product_template_attribute_value_ids.name","ilike","VALOR"] (un filtro por cada atributo, ej. "negro" y "120" si el usuario escribe "1.20") o ["default_code","ilike","CODIGO"], y SIEMPRE incluye display_name y default_code en fields. Si la búsqueda devuelve varias variantes coincidentes (ej. x PAR y X 144 PARES), pasa TODOS sus IDs con ["product_id","in",TODOS_LOS_IDS] al consultar account.move.line / sale.order.line (NUNCA elijas solo 1 ID al azar) y muestra el desglose por variante.`;
     },
   },
 
