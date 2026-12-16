@@ -20,6 +20,10 @@ const OPERATOR_MAP = {
   '===': '=',
   '!==': '!=',
   '<>': '!=',
+  '=>=': '>=',
+  '=<=': '<=',
+  '=>': '>=',
+  '=<': '<=',
   LIKE: 'like',
   ILIKE: 'ilike',
   IN: 'in',
@@ -473,6 +477,17 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
       continue;
     }
 
+    // Recover 4-element LLM tuple mistake: ["date", "=", ">=", "2026-06-16"] -> ["date", ">=", "2026-06-16"]
+    if (
+      tuple.length === 4 &&
+      typeof tuple[0] === 'string' &&
+      tuple[1] === '=' &&
+      typeof tuple[2] === 'string' &&
+      /^(>=|<=|>|<|!=|in|not in|ilike|like)$/i.test(tuple[2].trim())
+    ) {
+      tuple = [tuple[0], tuple[2], tuple[3]];
+    }
+
     if (tuple.length !== 3 || typeof tuple[0] !== 'string') {
       result.push(tuple);
       continue;
@@ -862,6 +877,11 @@ export function sanitizeMcpToolArgs(
       let expr = String(rawAgg || '').trim();
       if (!expr) return '';
       if (expr === '__count') return '__count';
+      // Recover SQL-style LLM syntax: "sum(product_uom_qty)" -> "product_uom_qty:sum"
+      const sqlMatch = expr.match(/^(sum|avg|min|max|count|count_distinct|array_agg|bool_and|bool_or)\s*\(\s*([a-zA-Z0-9_.]+)\s*\)$/i);
+      if (sqlMatch) {
+        expr = `${sqlMatch[2]}:${sqlMatch[1].toLowerCase()}`;
+      }
       // Flip reversed LLM syntax: "sum:product_uom_qty" -> "product_uom_qty:sum"
       const revMatch = expr.match(/^(sum|avg|min|max|count|count_distinct|array_agg|bool_and|bool_or):([a-zA-Z0-9_.]+)$/i);
       if (revMatch) {
@@ -917,9 +937,19 @@ export function sanitizeMcpToolArgs(
       const fixedClauses = [];
       for (const rawClause of args.order.split(',')) {
         const parts = rawClause.trim().split(/\s+/);
-        const term = parts[0];
+        let term = parts[0];
         const dir = parts[1] ? parts[1].toLowerCase() : '';
         if (!term) continue;
+
+        const sqlOrder = term.match(/^(sum|avg|min|max|count|count_distinct)\s*\(\s*([a-zA-Z0-9_.]+)\s*\)$/i);
+        if (sqlOrder) {
+          term = translateFieldName(model, `${sqlOrder[2]}:${sqlOrder[1].toLowerCase()}`, verNum);
+        } else {
+          const revOrder = term.match(/^(sum|avg|min|max|count|count_distinct):([a-zA-Z0-9_.]+)$/i);
+          if (revOrder) {
+            term = translateFieldName(model, `${revOrder[2]}:${revOrder[1].toLowerCase()}`, verNum);
+          }
+        }
 
         if (validGroupby.has(term) || validAggs.includes(term)) {
           fixedClauses.push(dir ? `${term} ${dir}` : term);

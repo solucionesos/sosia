@@ -465,5 +465,29 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
       ['date', '<=', '2026-12-31'],
     ]);
     assert.equal(badAgg18.order, 'date:month asc');
+
+    // SQL-style sum(product_uom_qty), 4-element tuple ["date","=",">=",...], and =>= / =<= operators are recovered
+    const sqlAgg18 = sanitizeMcpToolArgs(
+      'aggregate_records',
+      {
+        model: 'account.move.line',
+        groupby: ['product_id'],
+        aggregates: ['sum(product_uom_qty)'],
+        domain: [
+          ['partner_id', '=', 61],
+          ['date', '=', '>=', '2026-06-16'],
+          ['date', '=<=', '2026-12-16'],
+        ],
+        order: 'sum(product_uom_qty) desc',
+      },
+      { verNum: 18 }
+    );
+    assert.deepEqual(sqlAgg18.aggregates, ['quantity:sum']);
+    assert.deepEqual(sqlAgg18.domain, [
+      ['partner_id', '=', 61],
+      ['date', '>=', '2026-06-16'],
+      ['date', '<=', '2026-12-16'],
+    ]);
+    assert.equal(sqlAgg18.order, 'quantity:sum desc');
   });
 });
