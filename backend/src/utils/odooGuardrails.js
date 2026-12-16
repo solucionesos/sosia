@@ -573,6 +573,25 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
       }
     }
 
+    // 4b. Date/datetime range mistake: ["date", "in", ["2026-10-01", "2026-12-31"]] -> >= start AND <= end
+    if (
+      op === 'in' &&
+      Array.isArray(val) &&
+      val.length === 2 &&
+      typeof val[0] === 'string' &&
+      typeof val[1] === 'string' &&
+      /^\d{4}-\d{2}-\d{2}/.test(val[0]) &&
+      /^\d{4}-\d{2}-\d{2}/.test(val[1]) &&
+      val[0] < val[1] &&
+      /(^|\.)(date|invoice_date|invoice_date_due|date_order|date_approve|date_planned|scheduled_date|date_done|date_deadline|create_date|write_date)$/.test(
+        field
+      )
+    ) {
+      const translated = translateFieldName(model, field, verNum);
+      result.push([translated, '>=', val[0]], [translated, '<=', val[1]]);
+      continue;
+    }
+
     // 5. Smart format-agnostic search for phone/mobile, NIT/VAT, emails, and human names (single OR multi-value `in`)
     if (
       op === 'in' &&
@@ -760,6 +779,14 @@ export function sanitizeMcpToolArgs(
       if (!cleaned.includes('id')) {
         cleaned.unshift('id');
       }
+      if (
+        toolName === 'search_records' &&
+        model === 'product.product' &&
+        !cleaned.includes('display_name') &&
+        !cleaned.includes('name')
+      ) {
+        cleaned.push('display_name');
+      }
       args.fields = [...new Set(cleaned)];
     }
   }
@@ -769,6 +796,17 @@ export function sanitizeMcpToolArgs(
     const n = Number(args.limit);
     args.limit = Number.isFinite(n) ? Math.min(100, Math.max(1, Math.floor(n))) : 25;
   } else if (toolName === 'search_records' || toolName === 'aggregate_records') {
+    args.limit = 25;
+  }
+
+  // Prevent LLM from passing limit=1 when searching product.product variants by name/attributes
+  if (
+    toolName === 'search_records' &&
+    model === 'product.product' &&
+    args.limit < 25 &&
+    Array.isArray(args.domain) &&
+    !args.domain.some((c) => Array.isArray(c) && c[0] === 'id')
+  ) {
     args.limit = 25;
   }
 

@@ -394,5 +394,25 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
         (c) => Array.isArray(c) && c[0] === 'product_template_attribute_value_ids.name' && c[2] === '120'
       )
     );
+
+    // Date range written with `in` [start, end] is rewritten to >= start AND <= end
+    const dateRangeDom = normalizeDomainForVersion(
+      'account.move.line',
+      [['date', 'in', ['2026-10-01', '2026-12-31']]],
+      18
+    );
+    assert.deepEqual(dateRangeDom, [
+      ['date', '>=', '2026-10-01'],
+      ['date', '<=', '2026-12-31'],
+    ]);
+
+    // product.product search with limit:1 bumps to 25 and includes display_name
+    const prodSearchArgs = sanitizeMcpToolArgs(
+      'search_records',
+      { model: 'product.product', domain: [['name', 'ilike', 'tubular']], fields: ['id'], limit: 1 },
+      { verNum: 18 }
+    );
+    assert.equal(prodSearchArgs.limit, 25);
+    assert.ok(prodSearchArgs.fields.includes('display_name'));
   });
 });
