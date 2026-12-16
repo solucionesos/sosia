@@ -5,7 +5,12 @@ import { pool } from '../db/pool.js';
 import { config } from '../config.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isQuotaExceeded } from '../utils/billing.js';
-import { runOdooAgentTurn, clearEphemeralSession } from '../services/agentService.js';
+import {
+  runOdooAgentTurn,
+  clearEphemeralSession,
+  confirmPendingAction,
+  cancelPendingAction,
+} from '../services/agentService.js';
 import { recordTokenUsage } from '../services/tokenService.js';
 import { transcribeAudioBuffer } from '../services/audioService.js';
 
@@ -149,6 +154,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     const agentResult = await runOdooAgentTurn({
       tenant: targetTenant,
+      actingUsername: req.tenant.username,
       memoryNamespace,
       sessionId,
       userMessage: message,
@@ -172,6 +178,8 @@ router.post('/', requireAuth, async (req, res) => {
     return res.json({
       success: true,
       output: agentResult.output,
+      sources: agentResult.sources || [],
+      pending_action: agentResult.pendingAction || null,
       executionId: agentResult.executionId,
       company_name: targetTenant.company_name,
       target_username: targetTenant.username,
@@ -240,6 +248,7 @@ router.post('/stream', requireAuth, async (req, res) => {
 
     const agentResult = await runOdooAgentTurn({
       tenant: targetTenant,
+      actingUsername: req.tenant.username,
       memoryNamespace,
       sessionId,
       userMessage: message,
@@ -264,6 +273,8 @@ router.post('/stream', requireAuth, async (req, res) => {
     sendEvent('done', {
       success: true,
       output: agentResult.output,
+      sources: agentResult.sources || [],
+      pending_action: agentResult.pendingAction || null,
       executionId: agentResult.executionId,
       company_name: targetTenant.company_name,
       target_username: targetTenant.username,
@@ -354,6 +365,84 @@ router.post(
     }
   }
 );
+
+const feedbackSchema = z.object({
+  rating: z.enum(['up', 'down']),
+  sessionId: z.string().trim().max(120).default(''),
+  executionId: z.string().trim().max(120).default(''),
+  companyName: z.string().trim().max(255).default(''),
+  userQuestion: z.string().max(1000).default(''),
+  assistantExcerpt: z.string().max(1000).default(''),
+  sources: z.array(z.any()).max(30).default([]),
+  comment: z.string().trim().max(500).default(''),
+});
+
+router.post('/feedback', requireAuth, async (req, res) => {
+  const parsed = feedbackSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, message: 'Datos de feedback inválidos.' });
+  }
+  try {
+    const d = parsed.data;
+    await pool.query(
+      `INSERT INTO chat_feedback (
+        tenant_id, username, company_name, session_id, execution_id,
+        rating, user_question, assistant_excerpt, sources_json, comment
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        req.tenant.id,
+        req.tenant.username,
+        d.companyName || req.tenant.company_name || '',
+        d.sessionId,
+        d.executionId,
+        d.rating,
+        d.userQuestion.slice(0, 1000),
+        d.assistantExcerpt.slice(0, 1000),
+        JSON.stringify(d.sources || []),
+        d.comment,
+      ]
+    );
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('[Feedback] Error saving:', err.message);
+    return res.status(500).json({ success: false, message: 'No se pudo guardar la calificación.' });
+  }
+});
+
+router.post('/actions/:actionId/confirm', requireAuth, async (req, res) => {
+  try {
+    const outcome = await confirmPendingAction({
+      actionId: String(req.params.actionId || ''),
+      actingUsername: req.tenant.username,
+      resolveTenantById: async (id) => {
+        const { rows } = await pool.query('SELECT * FROM tenants WHERE id = $1 LIMIT 1', [id]);
+        return rows[0] || null;
+      },
+    });
+    return res.status(outcome.status).json({
+      success: outcome.ok,
+      message: outcome.message,
+      result: outcome.result || null,
+    });
+  } catch (err) {
+    console.error('[ActionConfirm] Error:', err.message);
+    return res.status(502).json({
+      success: false,
+      message: `❌ Error ejecutando la acción en Odoo: ${err.message}`,
+    });
+  }
+});
+
+router.post('/actions/:actionId/cancel', requireAuth, (req, res) => {
+  const outcome = cancelPendingAction({
+    actionId: String(req.params.actionId || ''),
+    actingUsername: req.tenant.username,
+  });
+  return res.status(outcome.status).json({
+    success: outcome.ok,
+    message: outcome.message,
+  });
+});
 
 router.delete('/session/:sessionId', requireAuth, (req, res) => {
   clearEphemeralSession(req.tenant.username, String(req.params.sessionId || ''));

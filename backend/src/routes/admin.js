@@ -482,4 +482,22 @@ router.get('/stats', async (_req, res) => {
   });
 });
 
+router.get('/feedback', async (req, res) => {
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+  const rating = String(req.query.rating || '').trim();
+  const where = rating === 'up' || rating === 'down' ? 'WHERE rating = $1' : '';
+  const params = where ? [rating, limit] : [limit];
+  const limitPlaceholder = where ? '$2' : '$1';
+  const { rows } = await pool.query(
+    `SELECT id, username, company_name, session_id, execution_id, rating,
+            user_question, assistant_excerpt, sources_json, comment, created_at
+     FROM chat_feedback
+     ${where}
+     ORDER BY created_at DESC
+     LIMIT ${limitPlaceholder}`,
+    params
+  );
+  return res.json({ success: true, feedback: rows });
+});
+
 export default router;

@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Copy, Check, Send, Mic, Square, X } from 'lucide-react';
-import { streamChatMessage, transcribeAudioBlob } from '../lib/api.js';
+import { Copy, Check, Send, Mic, Square, X, ThumbsUp, ThumbsDown, Database, ShieldAlert } from 'lucide-react';
+import {
+  streamChatMessage,
+  transcribeAudioBlob,
+  submitChatFeedback,
+  confirmChatAction,
+  cancelChatAction,
+} from '../lib/api.js';
 import { RichMessageRenderer } from '../components/RichMessageRenderer.jsx';
 import { KpiMenu } from '../components/KpiMenu.jsx';
 import { BRAND } from '../config/brand.js';
@@ -36,6 +42,7 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
+  const [openSourcesIds, setOpenSourcesIds] = useState({});
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -124,6 +131,13 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
                 ...m,
                 text: result.output || 'Sin respuesta.',
                 meta: metaStr,
+                sources: Array.isArray(result.sources) ? result.sources : [],
+                pendingAction: result.pending_action || null,
+                actionState: result.pending_action ? 'pending' : null,
+                actionResultMsg: '',
+                executionId: result.executionId || '',
+                userQuestion: clean,
+                feedback: null,
                 pending: false,
                 statusText: '',
               }
@@ -161,6 +175,76 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
       setCopiedId(msg.id);
       setTimeout(() => setCopiedId(null), 1500);
     });
+  }
+
+  function toggleSources(msgId) {
+    setOpenSourcesIds((prev) => ({ ...prev, [msgId]: !prev[msgId] }));
+  }
+
+  async function handleFeedback(msg, rating) {
+    if (msg.feedback === rating) return;
+    setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, feedback: rating } : m)));
+    try {
+      await submitChatFeedback(session.token, {
+        rating,
+        sessionId: session.sessionId,
+        executionId: msg.executionId || '',
+        companyName: activeTenant?.company_name || session.companyName || '',
+        userQuestion: msg.userQuestion || '',
+        assistantExcerpt: String(msg.text || '').slice(0, 800),
+        sources: msg.sources || [],
+      });
+    } catch {
+      // keep optimistic UI quietly
+    }
+  }
+
+  async function handleConfirmAction(msg) {
+    const act = msg.pendingAction;
+    if (!act || msg.actionState !== 'pending') return;
+    setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, actionState: 'executing' } : m)));
+    try {
+      const res = await confirmChatAction(session.token, act.actionId);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msg.id
+            ? { ...m, actionState: 'confirmed', actionResultMsg: res.message || '✅ Acción ejecutada en Odoo.' }
+            : m
+        )
+      );
+    } catch (err) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msg.id
+            ? { ...m, actionState: 'error', actionResultMsg: err.message || '❌ Error al ejecutar la acción.' }
+            : m
+        )
+      );
+    }
+  }
+
+  async function handleCancelAction(msg) {
+    const act = msg.pendingAction;
+    if (!act || msg.actionState !== 'pending') return;
+    setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, actionState: 'executing' } : m)));
+    try {
+      const res = await cancelChatAction(session.token, act.actionId);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msg.id
+            ? { ...m, actionState: 'cancelled', actionResultMsg: res.message || '✖️ Acción cancelada.' }
+            : m
+        )
+      );
+    } catch (err) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msg.id
+            ? { ...m, actionState: 'cancelled', actionResultMsg: err.message || '✖️ Acción cancelada.' }
+            : m
+        )
+      );
+    }
   }
 
   function handlePrefillAction(template) {
@@ -331,6 +415,108 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
                 msg.text
               )}
             </div>
+
+            {msg.pendingAction && (
+              <div className="action-confirm-card">
+                <div className="action-confirm-header">
+                  <ShieldAlert size={16} />
+                  <strong>
+                    {msg.pendingAction.actionLabel} — <code>{msg.pendingAction.model}</code>
+                  </strong>
+                </div>
+                <div className="action-confirm-fields">
+                  {(msg.pendingAction.previewFields || []).map((f, idx) => (
+                    <div key={idx} className="action-confirm-row">
+                      <span className="action-confirm-label">{f.label}:</span>
+                      <span className="action-confirm-val">{f.value}</span>
+                    </div>
+                  ))}
+                </div>
+                {msg.actionState === 'pending' && (
+                  <div className="action-confirm-buttons">
+                    <button
+                      type="button"
+                      className="btn-action-confirm"
+                      onClick={() => handleConfirmAction(msg)}
+                    >
+                      ✅ Confirmar y ejecutar en Odoo
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-action-cancel"
+                      onClick={() => handleCancelAction(msg)}
+                    >
+                      ✖️ Cancelar
+                    </button>
+                  </div>
+                )}
+                {msg.actionState === 'executing' && (
+                  <div className="action-confirm-status">
+                    <span className="spinner" /> Ejecutando operación en Odoo...
+                  </div>
+                )}
+                {(msg.actionState === 'confirmed' ||
+                  msg.actionState === 'cancelled' ||
+                  msg.actionState === 'error') && (
+                  <div className={`action-confirm-result ${msg.actionState}`}>
+                    {msg.actionResultMsg}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {msg.role === 'bot' && !msg.pending && msg.executionId && (
+              <div className="msg-footer-bar">
+                {Array.isArray(msg.sources) && msg.sources.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn-sources-toggle"
+                    onClick={() => toggleSources(msg.id)}
+                  >
+                    <Database size={12} />
+                    {openSourcesIds[msg.id]
+                      ? `Ocultar fuentes (${msg.sources.length})`
+                      : `Ver fuentes (${msg.sources.length})`}
+                  </button>
+                )}
+                <div className="msg-feedback-group">
+                  <button
+                    type="button"
+                    className={`btn-feedback ${msg.feedback === 'up' ? 'active-up' : ''}`}
+                    onClick={() => handleFeedback(msg, 'up')}
+                    title="Respuesta útil / exacta"
+                  >
+                    <ThumbsUp size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn-feedback ${msg.feedback === 'down' ? 'active-down' : ''}`}
+                    onClick={() => handleFeedback(msg, 'down')}
+                    title="Reportar error o dato inexacto"
+                  >
+                    <ThumbsDown size={12} />
+                  </button>
+                  {msg.feedback && (
+                    <span className="msg-feedback-ack">
+                      {msg.feedback === 'up' ? '¡Gracias!' : 'Reportado para auditoría'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {openSourcesIds[msg.id] && Array.isArray(msg.sources) && msg.sources.length > 0 && (
+              <div className="msg-sources-drawer">
+                {msg.sources.map((s, idx) => (
+                  <div key={idx} className={`msg-source-item ${s.ok ? 'ok' : 'err'}`}>
+                    <span>{s.ok ? '✅' : '⚠️'}</span>
+                    <code>{s.tool}</code>
+                    {s.model && s.model !== 'compuesto' && <span className="src-model">({s.model})</span>}
+                    <span className="src-summary">— {s.summary}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {msg.meta && <div className="msg-meta">{msg.meta}</div>}
           </div>

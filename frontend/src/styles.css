@@ -1954,3 +1954,233 @@ body {
 [data-brand="tactica"] .voice-error-close {
   color: #B91C1C;
 }
+
+
+/* --- Feature #5: Sources Drawer & Feedback Bar --- */
+.msg-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border);
+}
+
+.btn-sources-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.22rem 0.55rem;
+  font-size: 0.72rem;
+  color: var(--text-muted, #cbbec8);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.btn-sources-toggle:hover {
+  border-color: var(--sos-orange);
+  color: var(--sos-orange);
+}
+
+.msg-sources-drawer {
+  margin-top: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.74rem;
+}
+
+.msg-source-item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  line-height: 1.35;
+}
+
+.msg-source-item code {
+  font-size: 0.72rem;
+  padding: 0.08rem 0.35rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--sos-orange);
+}
+
+.msg-source-item .src-model {
+  opacity: 0.75;
+}
+
+.msg-source-item .src-summary {
+  opacity: 0.9;
+}
+
+.msg-feedback-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.btn-feedback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted, #cbbec8);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.btn-feedback:hover {
+  border-color: var(--sos-orange);
+  color: var(--sos-orange);
+}
+
+.btn-feedback.active-up {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: #10b981;
+  color: #10b981;
+}
+
+.btn-feedback.active-down {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: #ef4444;
+  color: #ef4444;
+}
+
+.msg-feedback-ack {
+  font-size: 0.7rem;
+  color: var(--text-muted, #cbbec8);
+  margin-left: 0.2rem;
+}
+
+/* --- Feature #6: Visual Action Confirmation Card --- */
+.action-confirm-card {
+  margin-top: 0.75rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--sos-orange);
+  background: rgba(225, 119, 38, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.action-confirm-header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--sos-orange);
+  font-size: 0.84rem;
+}
+
+.action-confirm-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.action-confirm-row {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.action-confirm-label {
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.action-confirm-val {
+  word-break: break-word;
+}
+
+.action-confirm-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+}
+
+.btn-action-confirm {
+  background: var(--sos-orange);
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.btn-action-confirm:hover {
+  opacity: 0.9;
+}
+
+.btn-action-cancel {
+  background: transparent;
+  color: var(--text-muted, #cbbec8);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.btn-action-cancel:hover {
+  border-color: #ef4444;
+  color: #ef4444;
+}
+
+.action-confirm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  opacity: 0.9;
+}
+
+.action-confirm-result {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+}
+
+.action-confirm-result.confirmed {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+
+.action-confirm-result.cancelled {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-muted, #cbbec8);
+}
+
+.action-confirm-result.error {
+  background: rgba(239, 68, 68, 0.16);
+  color: #ef4444;
+}
+
+body.theme-tactica .msg-sources-drawer,
+body.theme-tactica .action-confirm-fields {
+  background: rgba(97, 37, 83, 0.05);
+}

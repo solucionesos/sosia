@@ -36,6 +36,34 @@ export async function fetchChatTenants(token) {
   return parseJson(res);
 }
 
+export async function submitChatFeedback(token, payload) {
+  const res = await fetch(`${API_BASE}/chat/feedback`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJson(res);
+}
+
+export async function confirmChatAction(token, actionId) {
+  const res = await fetch(`${API_BASE}/chat/actions/${encodeURIComponent(actionId)}/confirm`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJson(res);
+}
+
+export async function cancelChatAction(token, actionId) {
+  const res = await fetch(`${API_BASE}/chat/actions/${encodeURIComponent(actionId)}/cancel`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJson(res);
+}
+
 /**
  * Sends a chat message to the SSE streaming endpoint and dispatches live status/tool events.
  */

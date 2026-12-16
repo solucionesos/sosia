@@ -65,6 +65,23 @@ CREATE TABLE IF NOT EXISTS token_audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_audit_username_created ON token_audit_logs (username, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_company_created ON token_audit_logs (company_name, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS chat_feedback (
+  id SERIAL PRIMARY KEY,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE SET NULL,
+  username VARCHAR(120) NOT NULL,
+  company_name VARCHAR(255) NOT NULL DEFAULT '',
+  session_id VARCHAR(120) NOT NULL DEFAULT '',
+  execution_id VARCHAR(120) NOT NULL DEFAULT '',
+  rating VARCHAR(10) NOT NULL CHECK (rating IN ('up', 'down')),
+  user_question TEXT NOT NULL DEFAULT '',
+  assistant_excerpt TEXT NOT NULL DEFAULT '',
+  sources_json TEXT NOT NULL DEFAULT '[]',
+  comment TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_created ON chat_feedback (created_at DESC);
 `;
 
 export async function initDatabase() {
