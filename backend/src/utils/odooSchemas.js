@@ -55,7 +55,7 @@ export const ODOO_MODULES = [
       `[VENTAS sale.order / sale.order.line]
 - sale.order (date_order datetime UTC): id,name,partner_id,user_id,team_id,currency_id,date_order,amount_untaxed,amount_tax,amount_total,state,invoice_status.
 - Confirmadas: ["state","in",["sale","done"]] | Cotizaciones: ["state","in",["draft","sent"]] | invoice_status: "to invoice","invoiced","no". Si piden "todas" las cotizaciones/pedidos de un cliente, NO filtres por fecha ni excluyas estados. Si hay varias monedas, incluye currency_id al listar y agrupa por currency_id al sumar amount_total.
-- sale.order.line: id,order_id,order_partner_id,salesman_id,product_id,name,product_uom_qty,qty_delivered,qty_invoiced,price_unit,price_subtotal,price_total,state. Filtra ["state","in",["sale","done"]],["display_type","=",false].`,
+- sale.order.line: id,order_id,order_partner_id,salesman_id,product_id,name,product_uom_qty,qty_delivered,qty_invoiced,price_unit,price_subtotal,price_total,state,create_date. Filtra ["state","in",["sale","done"]],["display_type","=",false]. OJO: para tendencias mensuales por producto usa SIEMPRE account.move.line con groupby=["product_id","date:month"] y aggregates=["quantity:sum"] (en sale.order.line NO existe date_order en groupby).`,
   },
 
   {

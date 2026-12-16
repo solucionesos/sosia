@@ -888,7 +888,14 @@ export function sanitizeMcpToolArgs(
       // Odoo MCP rejects empty groupby=[]; fallback to company_id (or active/create_uid) for grand totals
       args.groupby = ['company_id'];
     } else {
-      args.groupby = args.groupby.map((g) => translateFieldName(model, g, verNum));
+      args.groupby = args.groupby.map((g) => {
+        const mapped = translateFieldName(model, g, verNum);
+        // Odoo read_group rejects dotted related fields like order_id.date_order:month in groupby on sale.order.line!
+        if (model === 'sale.order.line' && /^order_id\.date_order(:|$)/.test(mapped)) {
+          return mapped.replace(/^order_id\.date_order/, 'create_date');
+        }
+        return mapped;
+      });
     }
 
     const normalizeAggExpr = (rawAgg) => {
@@ -975,6 +982,10 @@ export function sanitizeMcpToolArgs(
           } else if (dotOrder) {
             term = translateFieldName(model, `${dotOrder[1]}:${dotOrder[2].toLowerCase()}`, verNum);
           }
+        }
+
+        if (model === 'sale.order.line' && /^order_id\.date_order(:|$)/.test(term)) {
+          term = term.replace(/^order_id\.date_order/, 'create_date');
         }
 
         if (validGroupby.has(term) || validAggs.includes(term)) {

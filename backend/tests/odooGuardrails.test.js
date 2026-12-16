@@ -522,5 +522,19 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
       ['date', '>=', '2026-07-01'],
       ['date', '<=', '2026-12-31'],
     ]);
+
+    // sale.order.line groupby by date_order:month / order_id.date_order:month rewrites to stored create_date:month
+    const solMonthly = sanitizeMcpToolArgs(
+      'aggregate_records',
+      {
+        model: 'sale.order.line',
+        groupby: ['product_id', 'order_id.date_order:month'],
+        aggregates: ['product_uom_qty:sum'],
+        order: 'order_id.date_order:month asc',
+      },
+      { verNum: 18 }
+    );
+    assert.deepEqual(solMonthly.groupby, ['product_id', 'create_date:month']);
+    assert.equal(solMonthly.order, 'create_date:month asc');
   });
 });
