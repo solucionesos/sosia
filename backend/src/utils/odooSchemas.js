@@ -49,13 +49,15 @@ export const ODOO_MODULES = [
     keywords: [
       'venta', 'ventas', 'pedido', 'pedidos', 'cotizacion', 'cotizaciones', 'presupuesto',
       'vendedor', 'comercial', 'por facturar', 'ticket promedio', 'aov', 'crm', 'oportunidad', 'lead',
-      'unidades', 'vendido', 'vendidas', 'comprado', 'compradas',
+      'unidades', 'vendido', 'vendidas', 'comprado', 'compradas', 'ultima compra', 'ultimo pedido',
+      'reciente', 'recientes', 'entregar', 'resto', 'faltante', 'cantidades', 'para cuando',
     ],
     buildRules: () =>
       `[VENTAS sale.order / sale.order.line]
-- sale.order (date_order datetime UTC): id,name,partner_id,user_id,team_id,currency_id,date_order,amount_untaxed,amount_tax,amount_total,state,invoice_status.
+- sale.order (date_order,commitment_date datetime UTC): id,name,partner_id,user_id,team_id,currency_id,date_order,commitment_date,amount_untaxed,amount_tax,amount_total,state,invoice_status.
 - Confirmadas: ["state","in",["sale","done"]] | Cotizaciones: ["state","in",["draft","sent"]] | invoice_status: "to invoice","invoiced","no". Si piden "todas" las cotizaciones/pedidos de un cliente, NO filtres por fecha ni excluyas estados. Si hay varias monedas, incluye currency_id al listar y agrupa por currency_id al sumar amount_total.
-- sale.order.line: id,order_id,order_partner_id,salesman_id,product_id,name,product_uom_qty,qty_delivered,qty_invoiced,price_unit,price_subtotal,price_total,state,create_date. Filtra ["state","in",["sale","done"]],["display_type","=",false]. OJO: para tendencias mensuales por producto usa SIEMPRE account.move.line con groupby=["product_id","date:month"] y aggregates=["quantity:sum"] (en sale.order.line NO existe date_order en groupby).`,
+- sale.order.line: id,order_id,order_partner_id,salesman_id,product_id,name,product_uom_qty,qty_delivered,qty_invoiced,price_unit,price_subtotal,price_total,state,create_date. Filtra ["state","in",["sale","done"]],["display_type","=",false]. OJO: para tendencias mensuales por producto usa SIEMPRE account.move.line con groupby=["product_id","date:month"] y aggregates=["quantity:sum"] (en sale.order.line NO existe date_order en groupby).
+- Atención rápida a clientes: 1) "Pedidos recientes / última compra de [cliente]" -> SIEMPRE order="date_order desc" en sale.order (y si piden productos, trae sus sale.order.line por order_id) o order="invoice_date desc, id desc" en account.move. 2) "¿Qué cantidades faltan por entregar / para cuándo recibe el resto?" -> revisa sale.order (commitment_date) + sale.order.line (faltante = product_uom_qty - qty_delivered); si stock.picking está en MCP revisa entregas outgoing abiertas (scheduled_date,state); si stock.picking NO está en MCP pero mrp.production sí, revisa órdenes de fabricación abiertas por origin/product_id (date_start,date_finished,state) e indica claramente si no hay fecha comprometida configurada.`,
   },
 
   {
@@ -215,6 +217,10 @@ export function selectRelevantModules(enabledModelsMap, userMessage = '') {
       matchedIds.add('invoicing');
     }
     if (matchedIds.has('contacts') && matchedIds.has('inventory')) {
+      matchedIds.add('sales');
+      matchedIds.add('invoicing');
+    }
+    if (matchedIds.has('contacts') && (matchedIds.has('purchases') || matchedIds.has('sales'))) {
       matchedIds.add('sales');
       matchedIds.add('invoicing');
     }
