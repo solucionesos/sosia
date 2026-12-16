@@ -398,12 +398,18 @@ export function translateFieldName(model, fieldExpr, verNum = 18) {
     if (mapped === 'mail_sent' || mapped === 'is_sent' || mapped === 'sent') mapped = 'is_move_sent';
   } else if (model === 'account.move.line') {
     if (mapped === 'product_uom_qty') mapped = 'quantity';
+    if (mapped === 'state') mapped = 'parent_state';
+    if (mapped === 'move_type') mapped = 'move_id.move_type';
     if (verNum <= 15) {
       if (mapped === 'account_type') mapped = 'account_id.internal_type';
     } else {
       if (mapped === 'exclude_from_invoice_tab') mapped = 'display_type';
       if (mapped === 'account_id.internal_type' || mapped === 'internal_type') mapped = 'account_type';
     }
+  } else if (model === 'sale.order.line') {
+    if (mapped === 'partner_id') mapped = 'order_partner_id';
+    if (mapped === 'date_order' || mapped === 'date') mapped = 'order_id.date_order';
+    if (mapped === 'quantity') mapped = 'product_uom_qty';
   } else if (model === 'account.payment') {
     if (verNum >= 18 && mapped === 'ref') mapped = 'memo';
     if (verNum <= 17 && mapped === 'memo') mapped = 'ref';
@@ -887,6 +893,11 @@ export function sanitizeMcpToolArgs(
       if (revMatch) {
         expr = `${revMatch[2]}:${revMatch[1].toLowerCase()}`;
       }
+      // Recover dot-separated LLM syntax: "product_uom_qty.sum" -> "product_uom_qty:sum"
+      const dotMatch = expr.match(/^([a-zA-Z0-9_]+)\.(sum|avg|min|max|count|count_distinct)$/i);
+      if (dotMatch) {
+        expr = `${dotMatch[1]}:${dotMatch[2].toLowerCase()}`;
+      }
       // Drop bare field names without an aggregate operator (e.g. "product_id") that crash Odoo read_group
       if (!expr.includes(':')) return '';
       return translateFieldName(model, expr, verNum);
@@ -946,8 +957,11 @@ export function sanitizeMcpToolArgs(
           term = translateFieldName(model, `${sqlOrder[2]}:${sqlOrder[1].toLowerCase()}`, verNum);
         } else {
           const revOrder = term.match(/^(sum|avg|min|max|count|count_distinct):([a-zA-Z0-9_.]+)$/i);
+          const dotOrder = term.match(/^([a-zA-Z0-9_]+)\.(sum|avg|min|max|count|count_distinct)$/i);
           if (revOrder) {
             term = translateFieldName(model, `${revOrder[2]}:${revOrder[1].toLowerCase()}`, verNum);
+          } else if (dotOrder) {
+            term = translateFieldName(model, `${dotOrder[1]}:${dotOrder[2].toLowerCase()}`, verNum);
           }
         }
 

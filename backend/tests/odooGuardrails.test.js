@@ -489,5 +489,27 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
       ['date', '<=', '2026-12-16'],
     ]);
     assert.equal(sqlAgg18.order, 'quantity:sum desc');
+
+    // Dot-separated order "product_uom_qty.sum desc" and sale.order.line partner_id/date_order aliases
+    const solAgg18 = sanitizeMcpToolArgs(
+      'aggregate_records',
+      {
+        model: 'sale.order.line',
+        groupby: ['product_id'],
+        aggregates: ['product_uom_qty.sum'],
+        domain: [
+          ['partner_id', '=', 61],
+          ['date_order', '>=', '2026-06-16'],
+        ],
+        order: 'product_uom_qty.sum desc',
+      },
+      { verNum: 18 }
+    );
+    assert.deepEqual(solAgg18.aggregates, ['product_uom_qty:sum']);
+    assert.deepEqual(solAgg18.domain, [
+      ['order_partner_id', '=', 61],
+      ['order_id.date_order', '>=', '2026-06-16'],
+    ]);
+    assert.equal(solAgg18.order, 'product_uom_qty:sum desc');
   });
 });
