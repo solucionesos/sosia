@@ -99,11 +99,21 @@ export function ChatPage({ session, activeTenant, messages, setMessages, onUsage
     setMessages((prev) => [...prev, userMsg, placeholderBot]);
 
     try {
+      // Layer 4: send last 6 visible turns as compact fallback history in case server restarted
+      const compactClientHistory = messages
+        .filter((m) => !m.pending && m.text && (m.role === 'user' || m.role === 'bot'))
+        .slice(-6)
+        .map((m) => ({
+          role: m.role === 'user' ? 'user' : 'assistant',
+          content: String(m.text).slice(0, 1400),
+        }));
+
       const result = await streamChatMessage({
         token: session.token,
         sessionId: session.sessionId,
         message: clean,
         targetTenantId: activeTenant?.id,
+        clientHistory: compactClientHistory,
         onStatus: (statusMsg) => {
           setMessages((prev) =>
             prev.map((m) => (m.id === botId ? { ...m, statusText: statusMsg } : m))

@@ -72,6 +72,7 @@ export async function streamChatMessage({
   sessionId,
   message,
   targetTenantId,
+  clientHistory,
   onStatus,
   onToolCall,
 }) {
@@ -85,6 +86,7 @@ export async function streamChatMessage({
       sessionId,
       message,
       ...(targetTenantId ? { targetTenantId } : {}),
+      ...(Array.isArray(clientHistory) && clientHistory.length > 0 ? { clientHistory } : {}),
     }),
   });
 

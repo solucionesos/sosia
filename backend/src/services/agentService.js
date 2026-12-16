@@ -9,6 +9,15 @@ import {
   getCompositeToolDefinitions,
   executeCompositeTool,
 } from './compositeTools.js';
+import {
+  createEmptySessionState,
+  getContextToolDefinition,
+  executeContextLookup,
+  addEntityToBucket,
+  captureWorkingContextFromTool,
+  mergeSessionWorkingContext,
+  formatWorkingContextSummary,
+} from './sessionContext.js';
 
 const WRITE_CONFIRMATION_TOOLS = new Set([
   'create_record',
@@ -54,76 +63,35 @@ export function clearEphemeralSession(username, sessionId) {
   sessionStore.delete(`${username}_${sessionId}`);
 }
 
-function getSessionEntry(username, sessionId) {
+function getSessionEntry(username, sessionId, clientHistory = []) {
   const key = `${username}_${sessionId}`;
   const entry = sessionStore.get(key);
-  if (!entry) return { messages: [], entities: {} };
-  entry.updatedAt = Date.now();
-  return {
-    messages: entry.messages || [],
-    entities: entry.entities || {},
-  };
+  if (entry) {
+    entry.updatedAt = Date.now();
+    return entry;
+  }
+  const fresh = createEmptySessionState();
+  // Layer 4: seamless restart/deploy continuity from client-visible turns (never persisted to DB)
+  if (Array.isArray(clientHistory) && clientHistory.length > 0) {
+    fresh.messages = clientHistory
+      .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+      .slice(-8)
+      .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 1500) }));
+  }
+  return fresh;
 }
 
-function saveSessionEntry(username, sessionId, messages, entities = {}) {
+function saveSessionEntry(username, sessionId, messages, workingContext = {}) {
   const key = `${username}_${sessionId}`;
   // Keep sliding window of last N messages (matching Window Buffer Memory contextWindowLength = 50)
   const trimmed = messages.slice(-config.llmMemoryWindow);
-  sessionStore.set(key, { messages: trimmed, entities, updatedAt: Date.now() });
-}
-
-function recordEntity(map, model, id, label) {
-  const numId = Number(id);
-  const text = String(label || '').trim();
-  if (!Number.isFinite(numId) || numId <= 0 || !text) return;
-  if (!map[model]) map[model] = new Map();
-  map[model].set(numId, text.slice(0, 90));
-}
-
-function captureEntitiesFromToolOutput(parsedArgs, toolOutput, turnEntities, lineEntities) {
-  let parsed;
-  try {
-    parsed = JSON.parse(String(toolOutput));
-  } catch {
-    return;
-  }
-  const rows = Array.isArray(parsed?.records)
-    ? parsed.records
-    : Array.isArray(parsed?.groups)
-      ? parsed.groups
-      : [];
-  if (rows.length === 0) return;
-
-  const model = parsedArgs?.model || '';
-  const isLineModel =
-    model === 'account.move.line' || model === 'sale.order.line' || model === 'purchase.order.line';
-
-  for (const row of rows.slice(0, 30)) {
-    if (!row || typeof row !== 'object') continue;
-    if (model === 'res.partner' && row.id) {
-      recordEntity(turnEntities, 'res.partner', row.id, row.name || row.display_name);
-    } else if (model === 'product.product' && row.id) {
-      recordEntity(turnEntities, 'product.product', row.id, row.display_name || row.name);
-    }
-
-    if (Array.isArray(row.partner_id) && row.partner_id.length >= 2) {
-      recordEntity(isLineModel ? lineEntities : turnEntities, 'res.partner', row.partner_id[0], row.partner_id[1]);
-    }
-    if (Array.isArray(row.product_id) && row.product_id.length >= 2) {
-      recordEntity(isLineModel ? lineEntities : turnEntities, 'product.product', row.product_id[0], row.product_id[1]);
-    }
-  }
-}
-
-function formatSessionEntitiesSummary(entities = {}) {
-  const parts = [];
-  for (const model of ['res.partner', 'product.product']) {
-    const entries = Array.isArray(entities[model]) ? entities[model] : [];
-    if (entries.length === 0) continue;
-    const formatted = entries.slice(0, 12).map(([id, label]) => `${id}="${label}"`).join(', ');
-    parts.push(`${model}: [${formatted}]`);
-  }
-  return parts.join(' | ');
+  sessionStore.set(key, {
+    messages: trimmed,
+    entities: workingContext.entities || {},
+    activeDateRange: workingContext.activeDateRange || null,
+    recentDatasets: workingContext.recentDatasets || [],
+    updatedAt: Date.now(),
+  });
 }
 
 /**
@@ -136,6 +104,7 @@ export async function runOdooAgentTurn({
   memoryNamespace,
   sessionId,
   userMessage,
+  clientHistory = [],
   onEvent,
 }) {
   const startedAt = Date.now();
@@ -153,12 +122,17 @@ export async function runOdooAgentTurn({
 
   const mcpSession = await createTenantMcpSession(tenant);
 
-  // Build version-aware & module-aware system prompt enriched with live MCP metadata
-  const sessionEntry = getSessionEntry(memKey, sessionId);
+  // Build version-aware & module-aware system prompt enriched with live MCP metadata + Working Context
+  const sessionEntry = getSessionEntry(memKey, sessionId, clientHistory);
   const priorHistory = sessionEntry.messages;
-  const sessionEntitiesSummary = formatSessionEntitiesSummary(sessionEntry.entities);
+  const sessionEntitiesSummary = formatWorkingContextSummary(sessionEntry);
+  const lastAssistantExcerpt = priorHistory
+    .filter((m) => m.role === 'assistant')
+    .slice(-1)
+    .map((m) => String(m.content || '').slice(0, 300));
   const recentTextContext = [
     ...priorHistory.filter((m) => m.role === 'user').slice(-3).map((m) => m.content),
+    ...lastAssistantExcerpt,
     userMessage,
   ].join(' ');
 
@@ -175,13 +149,16 @@ export async function runOdooAgentTurn({
 
   const turnEntities = {};
   const lineEntities = {};
+  const capturedDatasets = [];
+  const capturedDates = [];
 
   const mcpTurnTools = selectToolsForTurn(mcpSession.tools, {
     wantsAction: hasActionIntent(recentTextContext),
     wantsDelete: hasDeleteIntent(recentTextContext),
   });
   const compositeTools = getCompositeToolDefinitions(mcpSession.meta?.enabledModelsMap || null);
-  const turnTools = [...compositeTools, ...mcpTurnTools];
+  const contextTools = getContextToolDefinition(sessionEntry.recentDatasets);
+  const turnTools = [...contextTools, ...compositeTools, ...mcpTurnTools];
 
   let promptTokens = 0;
   let completionTokens = 0;
@@ -318,7 +295,18 @@ export async function runOdooAgentTurn({
         let toolOutput;
         let sourceEntry = null;
         try {
-          if (COMPOSITE_TOOL_NAMES.has(toolName)) {
+          if (toolName === 'consultar_contexto_previo') {
+            // Layer 2: Instant zero-MCP lookup over cached structured datasets from prior turns
+            const ctxRes = executeContextLookup(parsedArgs, sessionEntry);
+            toolOutput = ctxRes.output;
+            sourceEntry = {
+              tool: toolName,
+              model: 'caché sesión',
+              summary: ctxRes.summary,
+              count: ctxRes.count,
+              ok: true,
+            };
+          } else if (COMPOSITE_TOOL_NAMES.has(toolName)) {
             // Feature #1: High-level deterministic composite semantic tool
             const compRes = await executeCompositeTool(toolName, parsedArgs, {
               mcpSession,
@@ -337,10 +325,19 @@ export async function runOdooAgentTurn({
             if (compRes.entities) {
               for (const [m, entries] of Object.entries(compRes.entities)) {
                 for (const [eid, elabel] of entries) {
-                  recordEntity(lineEntities, m, eid, elabel);
+                  addEntityToBucket(lineEntities, m, eid, elabel);
                 }
               }
             }
+            captureWorkingContextFromTool({
+              toolName,
+              parsedArgs,
+              toolOutput,
+              turnEntities,
+              lineEntities,
+              capturedDatasets,
+              capturedDates,
+            });
           } else {
             // Deterministic follow-up guardrail: if user asks about "estas/esas unidades" / "anterior tabla"
             // and the LLM queries account.move.line / sale.order.line without product_id or partner_id,
@@ -389,7 +386,15 @@ export async function runOdooAgentTurn({
             }
 
             toolOutput = await mcpSession.callTool(toolName, parsedArgs);
-            captureEntitiesFromToolOutput(parsedArgs, toolOutput, turnEntities, lineEntities);
+            captureWorkingContextFromTool({
+              toolName,
+              parsedArgs,
+              toolOutput,
+              turnEntities,
+              lineEntities,
+              capturedDatasets,
+              capturedDates,
+            });
             sourceEntry = summarizeMcpSource(toolName, parsedArgs, toolOutput);
           }
         } catch (toolErr) {
@@ -465,22 +470,20 @@ export async function runOdooAgentTurn({
       if (llmIterations === 0) llmIterations = 1;
     }
 
-    // Store only clean user + final assistant text plus compact resolved entity IDs in ephemeral memory
-    const updatedEntities = { ...sessionEntry.entities };
-    for (const model of ['res.partner', 'product.product']) {
-      // Prefer exact IDs that matched transactional lines over broad search candidates
-      const preferred = lineEntities[model]?.size ? lineEntities[model] : turnEntities[model];
-      if (preferred && preferred.size > 0) {
-        updatedEntities[model] = [...preferred.entries()].slice(0, 12);
-      }
-    }
+    // Store clean user + final assistant text plus full Working Context (entities, active dates, cached datasets)
+    const updatedWorkingContext = mergeSessionWorkingContext(sessionEntry, {
+      turnEntities,
+      lineEntities,
+      capturedDatasets,
+      capturedDates,
+    });
 
     const updatedHistory = [
       ...priorHistory,
       { role: 'user', content: userMessage },
       { role: 'assistant', content: finalReply },
     ];
-    saveSessionEntry(memKey, sessionId, updatedHistory, updatedEntities);
+    saveSessionEntry(memKey, sessionId, updatedHistory, updatedWorkingContext);
 
     return {
       executionId,
@@ -530,7 +533,11 @@ export async function confirmPendingAction({ actionId, actingUsername, resolveTe
       act.memoryNamespace,
       act.sessionId,
       [...entry.messages, { role: 'assistant', content: summary }],
-      entry.entities
+      {
+        entities: entry.entities,
+        activeDateRange: entry.activeDateRange,
+        recentDatasets: entry.recentDatasets,
+      }
     );
 
     return {

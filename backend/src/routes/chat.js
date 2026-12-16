@@ -20,6 +20,15 @@ const chatRequestSchema = z.object({
   sessionId: z.string().trim().min(1).max(120),
   message: z.string().trim().min(1).max(8000),
   targetTenantId: z.coerce.number().int().positive().optional(),
+  clientHistory: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(1500),
+      })
+    )
+    .max(8)
+    .optional(),
 });
 
 /**
@@ -126,7 +135,7 @@ router.post('/', requireAuth, async (req, res) => {
     });
   }
 
-  const { sessionId, message, targetTenantId } = parsed.data;
+  const { sessionId, message, targetTenantId, clientHistory } = parsed.data;
   const resolved = await resolveTargetTenant(req.tenant, targetTenantId);
   if (resolved.error) {
     return res.status(resolved.error.status).json({
@@ -158,6 +167,7 @@ router.post('/', requireAuth, async (req, res) => {
       memoryNamespace,
       sessionId,
       userMessage: message,
+      clientHistory,
     });
 
     const tokenStats = await recordTokenUsage({
@@ -209,7 +219,7 @@ router.post('/stream', requireAuth, async (req, res) => {
     });
   }
 
-  const { sessionId, message, targetTenantId } = parsed.data;
+  const { sessionId, message, targetTenantId, clientHistory } = parsed.data;
   const resolved = await resolveTargetTenant(req.tenant, targetTenantId);
   if (resolved.error) {
     return res.status(resolved.error.status).json({
@@ -252,6 +262,7 @@ router.post('/stream', requireAuth, async (req, res) => {
       memoryNamespace,
       sessionId,
       userMessage: message,
+      clientHistory,
       onEvent: (type, payload) => sendEvent(type, payload),
     });
 
