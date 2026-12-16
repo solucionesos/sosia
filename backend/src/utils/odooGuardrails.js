@@ -121,12 +121,16 @@ export function buildRelaxedSearchDomain(model, domain) {
   const relaxed = [];
   let changed = false;
 
-  // For account.move filtered by a specific partner_id: if the LLM guessed only 'in_invoice'
-  // (e.g. Spanish "pendientes por pagar" on a customer) or only 'out_invoice' and got 0 rows,
-  // expand move_type to ['out_invoice', 'in_invoice'] so pending customer/vendor invoices are never missed.
+  // For account.move / account.move.line filtered by a specific partner_id: if the LLM guessed only
+  // 'in_invoice' (e.g. Spanish "pendientes por pagar" or "productos comprados POR un cliente") or only
+  // 'out_invoice' and got 0 rows, expand move_type to cover both customer and vendor invoices.
   const hasPartnerFilter =
-    model === 'account.move' &&
-    domain.some((c) => Array.isArray(c) && (c[0] === 'partner_id' || c[0] === 'commercial_partner_id'));
+    (model === 'account.move' || model === 'account.move.line') &&
+    domain.some(
+      (c) =>
+        Array.isArray(c) &&
+        (c[0] === 'partner_id' || c[0] === 'commercial_partner_id' || c[0] === 'move_id.partner_id')
+    );
 
   for (const item of domain) {
     if (!Array.isArray(item) || item.length !== 3) {
@@ -136,15 +140,20 @@ export function buildRelaxedSearchDomain(model, domain) {
 
     const [field, op, val] = item;
 
-    if (hasPartnerFilter && field === 'move_type') {
-      const isOnlyIn =
-        (op === '=' && val === 'in_invoice') ||
-        (op === 'in' && Array.isArray(val) && val.length === 1 && val[0] === 'in_invoice');
-      const isOnlyOut =
-        (op === '=' && val === 'out_invoice') ||
-        (op === 'in' && Array.isArray(val) && val.length === 1 && val[0] === 'out_invoice');
+    if (
+      hasPartnerFilter &&
+      ((model === 'account.move' && field === 'move_type') ||
+        (model === 'account.move.line' && (field === 'move_id.move_type' || field === 'move_type')))
+    ) {
+      const vals = op === '=' ? [val] : op === 'in' && Array.isArray(val) ? val : [];
+      const isOnlyIn = vals.length > 0 && vals.every((v) => v === 'in_invoice' || v === 'in_refund');
+      const isOnlyOut = vals.length > 0 && vals.every((v) => v === 'out_invoice' || v === 'out_refund');
       if (isOnlyIn || isOnlyOut) {
-        relaxed.push(['move_type', 'in', ['out_invoice', 'in_invoice']]);
+        const expanded =
+          model === 'account.move.line'
+            ? ['out_invoice', 'out_refund', 'in_invoice', 'in_refund']
+            : ['out_invoice', 'in_invoice'];
+        relaxed.push([field, 'in', expanded]);
         changed = true;
         continue;
       }

@@ -193,9 +193,13 @@ export async function createTenantMcpSession(tenant) {
         );
       }
 
-      // Smart zero-result fuzzy fallback: if search_records returned 0 rows on a multi-word name
-      // or strict customer_rank filter, retry once with word-level ilike clauses.
-      if (name === 'search_records' && !result?.isError && isEmptySearchResult(result)) {
+      // Smart zero-result fuzzy fallback: if search_records or aggregate_records returned 0 rows/groups
+      // (e.g. multi-word name, product variant attributes, or in_invoice vs out_invoice confusion), retry once.
+      if (
+        (name === 'search_records' || name === 'aggregate_records') &&
+        !result?.isError &&
+        isEmptySearchResult(result)
+      ) {
         const relaxedDomain = buildRelaxedSearchDomain(sanitizedArgs.model, sanitizedArgs.domain);
         if (relaxedDomain) {
           const fallbackArgs = { ...sanitizedArgs, domain: relaxedDomain };
@@ -609,11 +613,12 @@ function isEmptySearchResult(result) {
   const sc = result?.structuredContent;
   if (sc && typeof sc === 'object') {
     if (Array.isArray(sc.records)) return sc.records.length === 0;
+    if (Array.isArray(sc.groups)) return sc.groups.length === 0;
     if (typeof sc.count === 'number') return sc.count === 0;
     if (typeof sc.total_count === 'number') return sc.total_count === 0;
   }
   const txt = extractTextContent(result);
-  return /\b0\s+records?\b/i.test(txt) || /no records found/i.test(txt);
+  return /\b0\s+(records?|groups?)\b/i.test(txt) || /no (records|groups) found/i.test(txt);
 }
 
 function extractTextContent(result) {

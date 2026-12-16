@@ -430,5 +430,17 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
       ['partner_id', 'in', [61]],
       ['date', '>=', '2026-09-17'],
     ]);
+
+    // account.move.line relaxed fallback expands in_invoice -> all invoice/refund move_types for a partner
+    const relaxedAml = buildRelaxedSearchDomain('account.move.line', [
+      ['partner_id', '=', 61],
+      ['move_id.move_type', '=', 'in_invoice'],
+      ['parent_state', '=', 'posted'],
+    ]);
+    assert.deepEqual(relaxedAml, [
+      ['partner_id', '=', 61],
+      ['move_id.move_type', 'in', ['out_invoice', 'out_refund', 'in_invoice', 'in_refund']],
+      ['parent_state', '=', 'posted'],
+    ]);
   });
 });
