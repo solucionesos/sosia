@@ -225,6 +225,29 @@ export async function runOdooAgentTurn({
 
         let toolOutput;
         try {
+          // Deterministic follow-up guardrail: if user asks about "estas/esas unidades" from the prior turn
+          // and the LLM queries account.move.line / sale.order.line without product_id, inject the exact
+          // product_id(s) resolved in the previous turn so unrelated customer lines are never returned.
+          const isFollowUpRef =
+            /\b(estas|esas|dichas|mismas|esos|estos|de\s+eso|de\s+esto)\b/i.test(userMessage) &&
+            Array.isArray(sessionEntry.entities['product.product']) &&
+            sessionEntry.entities['product.product'].length > 0;
+          if (
+            isFollowUpRef &&
+            (toolName === 'search_records' || toolName === 'aggregate_records') &&
+            (parsedArgs.model === 'account.move.line' || parsedArgs.model === 'sale.order.line')
+          ) {
+            const dom = Array.isArray(parsedArgs.domain) ? [...parsedArgs.domain] : [];
+            const hasProdFilter = dom.some(
+              (c) => Array.isArray(c) && (c[0] === 'product_id' || String(c[0]).startsWith('product_id.'))
+            );
+            if (!hasProdFilter) {
+              const prodIds = sessionEntry.entities['product.product'].map(([id]) => id);
+              dom.push(['product_id', 'in', prodIds]);
+              parsedArgs = { ...parsedArgs, domain: dom };
+            }
+          }
+
           toolOutput = await mcpSession.callTool(toolName, parsedArgs);
           captureEntitiesFromToolOutput(parsedArgs, toolOutput, turnEntities, lineEntities);
         } catch (toolErr) {
