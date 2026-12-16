@@ -414,5 +414,21 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     );
     assert.equal(prodSearchArgs.limit, 25);
     assert.ok(prodSearchArgs.fields.includes('display_name'));
+
+    // Object-style domain clauses hallucinated by LLMs are recovered into valid 3-tuples
+    const objDom = normalizeDomainForVersion(
+      'account.move.line',
+      [
+        { product_id: 'in', values: [1018, 25984] },
+        { field: 'partner_id', operator: 'in', value: [61] },
+        { date: '>=', value: '2026-09-17' },
+      ],
+      18
+    );
+    assert.deepEqual(objDom, [
+      ['product_id', 'in', [1018, 25984]],
+      ['partner_id', 'in', [61]],
+      ['date', '>=', '2026-09-17'],
+    ]);
   });
 });

@@ -228,7 +228,10 @@ export async function runOdooAgentTurn({
           // Deterministic follow-up guardrail: if user asks about "estas/esas unidades" from the prior turn
           // and the LLM queries account.move.line / sale.order.line without product_id or partner_id,
           // inject the exact IDs resolved in the previous turn so unrelated rows are never mixed in.
-          const isFollowUpRef = /\b(estas|esas|dichas|mismas|esos|estos|de\s+eso|de\s+esto)\b/i.test(userMessage);
+          const isFollowUpRef =
+            /\b(estas|esas|dichas|mismas|esos|estos|anterior|tabla|agrega|anade|añade|incluye|detalla|desglosa|de\s+eso|de\s+esto)\b/i.test(
+              userMessage
+            );
           if (
             isFollowUpRef &&
             (toolName === 'search_records' || toolName === 'aggregate_records') &&

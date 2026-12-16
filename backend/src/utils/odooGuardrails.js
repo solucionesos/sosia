@@ -440,20 +440,35 @@ export function normalizeDomainForVersion(model, domainInput, verNum = 18, hasSt
       continue;
     }
 
-    if (!Array.isArray(item)) continue;
+    // Recover object-style domain clauses hallucinated by LLMs, e.g.:
+    // {"product_id": "in", "values": [25984]} or {"field": "date", "operator": ">=", "value": "2026-09-17"}
+    let tuple = item;
+    if (!Array.isArray(tuple) && tuple && typeof tuple === 'object') {
+      if (typeof tuple.field === 'string' && (tuple.operator || tuple.op)) {
+        tuple = [tuple.field, tuple.operator || tuple.op, tuple.value !== undefined ? tuple.value : tuple.values];
+      } else {
+        const valKey = 'value' in tuple ? 'value' : 'values' in tuple ? 'values' : null;
+        const fieldKey = Object.keys(tuple).find((k) => k !== 'value' && k !== 'values');
+        if (fieldKey && valKey) {
+          tuple = [fieldKey, tuple[fieldKey], tuple[valKey]];
+        }
+      }
+    }
+
+    if (!Array.isArray(tuple)) continue;
 
     // Nested sub-domain (rare, e.g. [[...]]) -> flatten if someone double-wrapped a single leaf
-    if (item.length > 0 && Array.isArray(item[0]) && item.length !== 3) {
-      result.push(...normalizeDomainForVersion(model, item, verNum, hasStockModule));
+    if (tuple.length > 0 && Array.isArray(tuple[0]) && tuple.length !== 3) {
+      result.push(...normalizeDomainForVersion(model, tuple, verNum, hasStockModule));
       continue;
     }
 
-    if (item.length !== 3 || typeof item[0] !== 'string') {
-      result.push(item);
+    if (tuple.length !== 3 || typeof tuple[0] !== 'string') {
+      result.push(tuple);
       continue;
     }
 
-    let [field, op, val] = item;
+    let [field, op, val] = tuple;
     field = field.trim();
     op = OPERATOR_MAP[String(op).trim().toUpperCase()] || OPERATOR_MAP[String(op).trim()] || String(op).trim();
 
