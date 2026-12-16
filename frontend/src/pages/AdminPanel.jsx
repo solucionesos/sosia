@@ -564,7 +564,7 @@ export function AdminPanel({ token }) {
                     <input
                       value={form.llm_model}
                       onChange={(e) => setForm({ ...form, llm_model: e.target.value })}
-                      placeholder="gpt-4o-mini, qwen2.5-14b, etc."
+                      placeholder="gpt-4.1-mini, gpt-4o, qwen2.5-14b, etc."
                     />
                   </div>
                 </div>
