@@ -536,5 +536,21 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     );
     assert.deepEqual(solMonthly.groupby, ['product_id', 'create_date:month']);
     assert.equal(solMonthly.order, 'create_date:month asc');
+
+    // Textual comparison operators (ge, le, gt, lt, eq, ne, gte, lte) map to Odoo symbols
+    const opDom = normalizeDomainForVersion(
+      'account.move.line',
+      [
+        ['date', 'ge', '2026-06-01'],
+        ['date', 'le', '2026-12-31'],
+        ['quantity', 'gt', 0],
+      ],
+      18
+    );
+    assert.deepEqual(opDom, [
+      ['date', '>=', '2026-06-01'],
+      ['date', '<=', '2026-12-31'],
+      ['quantity', '>', 0],
+    ]);
   });
 });
