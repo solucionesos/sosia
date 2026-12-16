@@ -540,11 +540,15 @@ function checkModelAccessPreflight(toolName, args, enabledModelsMap) {
 
   const modelInfo = enabledModelsMap.get(args.model);
   if (!modelInfo) {
+    const purchaseHint =
+      args.model === 'purchase.order' || args.model === 'purchase.order.line'
+        ? ' Nota: si consultas productos comprados POR un cliente (ventas a ese cliente), usa "account.move.line" (move_id.move_type="out_invoice") o "sale.order.line"; para compras a proveedores usa "account.move" (move_type="in_invoice").'
+        : '';
     return {
       error: true,
       code: 'MODEL_NOT_ENABLED_IN_MCP',
       model: args.model,
-      message: `El modelo "${args.model}" NO está habilitado en la configuración MCP de este Odoo. Habilita "${args.model}" con permiso [${reqOp}] en Odoo MCP. Modelos actualmente habilitados: ${Array.from(enabledModelsMap.keys()).join(', ')}.`,
+      message: `El modelo "${args.model}" NO está habilitado en la configuración MCP de este Odoo. Habilita "${args.model}" con permiso [${reqOp}] en Odoo MCP.${purchaseHint} Modelos actualmente habilitados: ${Array.from(enabledModelsMap.keys()).join(', ')}.`,
     };
   }
 
