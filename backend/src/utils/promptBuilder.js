@@ -72,7 +72,7 @@ export function buildOdooSystemPrompt(tenant, now = new Date(), options = {}) {
 
   if (sessionEntitiesSummary) {
     dynamicContextLines.push(
-      `ENTIDADES YA RESUELTAS EN ESTA SESIÓN (reutiliza estos IDs exactos en preguntas de seguimiento sin adivinar): ${sessionEntitiesSummary}`
+      `ENTIDADES YA RESUELTAS EN ESTA SESIÓN (OBLIGATORIO reutilizar TODOS estos IDs exactos — ej. ["partner_id","in",[...]] Y ["product_id","in",[...]] — en preguntas de seguimiento sobre esas mismas unidades/facturas, SIN consultar sin product_id): ${sessionEntitiesSummary}`
     );
   }
 
