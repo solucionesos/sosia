@@ -378,5 +378,21 @@ describe('Odoo MCP Guardrails & Cross-Version Translators', () => {
     assert.deepEqual(agg19.aggregates, ['__count', 'amount_total:sum']);
     assert.deepEqual(agg19.groupby, ['state', 'date_order:month', 'currency_id']);
     assert.equal(agg19.order, 'amount_total:sum desc, date_order:month asc');
+
+    // Product variant relaxed fallback matches template name, default_code, attribute values, and 1.20 -> 120
+    const relaxedProd = buildRelaxedSearchDomain('product.product', [
+      ['name', 'ilike', 'tubular especial negro 1.20'],
+    ]);
+    assert.ok(Array.isArray(relaxedProd));
+    assert.ok(
+      relaxedProd.some(
+        (c) => Array.isArray(c) && c[0] === 'product_template_attribute_value_ids.name' && c[2] === 'negro'
+      )
+    );
+    assert.ok(
+      relaxedProd.some(
+        (c) => Array.isArray(c) && c[0] === 'product_template_attribute_value_ids.name' && c[2] === '120'
+      )
+    );
   });
 });

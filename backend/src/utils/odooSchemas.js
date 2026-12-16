@@ -39,7 +39,7 @@ export const ODOO_MODULES = [
 - Facturación neta (facturas - NC): aggregate_records en account.move con invoice_date en el periodo, state="posted", move_type in ["out_invoice","out_refund"] usando amount_untaxed_signed:sum, amount_tax_signed:sum, amount_total_signed:sum (todo en moneda base).
 - Cartera CxC/CxP (total y vencida): usa SIEMPRE account.move (NO account.move.line) con state="posted", payment_state in ["not_paid","partial","in_payment"], move_type="out_invoice"(CxC) o "in_invoice"(CxP) (+ invoice_date_due < HOY para vencida), sumando amount_residual_signed:sum (en moneda base) o amount_residual:sum agrupado por currency_id. Si consultas "pendientes por pagar" de un contacto específico (partner_id), usa move_type in ["out_invoice","in_invoice"] y NO filtres por fecha si piden "todas".
 - Facturas publicadas sin enviar por correo: state="posted", move_type="out_invoice", is_move_sent=false (+ filtro invoice_date del periodo).
-- account.move.line ítems: ${invLineDom}.`;
+- account.move.line ítems: ${invLineDom}. Para consultar unidades vendidas o QUÉ FACTURAS/FECHAS contienen un producto específico (o cliente + producto), usa SIEMPRE account.move.line con ["product_id","in",PROD_IDS] (+ ["partner_id","in",PARTNER_IDS] y rango en date) pidiendo fields=["move_name","date","partner_id","product_id","quantity","price_subtotal"]. PROHIBIDO listar account.move solo por partner_id cuando piden facturas de un producto concreto.`;
     },
   },
 
@@ -94,7 +94,8 @@ export const ODOO_MODULES = [
 - Stock real: SIEMPRE stock.quant con [["location_id.usage","=","internal"]] (NUNCA aggregate_records en product.product.qty_available). Fields: product_id,location_id,lot_id,quantity,reserved_quantity,available_quantity.
 - stock.picking: name,origin,partner_id,picking_type_code(incoming/outgoing/internal),scheduled_date,date_done(UTC),state(draft/waiting/confirmed/assigned/done/cancel).
 - stock.move (kardex): date,reference,origin,product_id,product_uom_qty,${moveQty},location_id,location_dest_id,state. Lotes: ${lotModel}.
-- product.product/template: id,name,default_code,categ_id,list_price,standard_price,uom_id,${prodType}${hasStock ? ',qty_available' : ''}. (Agrupar por categ_id solo en product.template).`;
+- product.product/template: id,name,display_name,default_code,categ_id,list_price,standard_price,uom_id,${prodType}${hasStock ? ',qty_available' : ''}. (Agrupar por categ_id solo en product.template).
+- Variantes en product.product (CRÍTICO): "name" SOLO guarda el nombre de la plantilla (NO incluye color, talla ni medida). Para buscar una variante usa ["name","ilike","NOMBRE_BASE"] + ["product_template_attribute_value_ids.name","ilike","VALOR"] (un filtro por cada atributo, ej. "negro" y "120" si el usuario escribe "1.20") o ["default_code","ilike","CODIGO"], y SIEMPRE incluye display_name y default_code en fields.`;
     },
   },
 

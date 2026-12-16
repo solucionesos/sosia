@@ -155,6 +155,60 @@ export function buildRelaxedSearchDomain(model, domain) {
       continue;
     }
 
+    // Product variant attribute decimal-to-cm fallback (e.g. "1.20" -> "120" for "120 CM")
+    if (
+      model === 'product.product' &&
+      field === 'product_template_attribute_value_ids.name' &&
+      (op === 'ilike' || op === 'like' || op === '=') &&
+      typeof val === 'string'
+    ) {
+      const mDec = val.trim().match(/^(\d+)[.,](\d{2})$/);
+      if (mDec) {
+        const cmStr = String(Number(mDec[1]) * 100 + Number(mDec[2]));
+        relaxed.push('|', [field, 'ilike', val.trim()], [field, 'ilike', cmStr]);
+        changed = true;
+        continue;
+      }
+    }
+
+    // Product variant fallback: in Odoo, product.product.name only holds template name,
+    // while color/size/length live in product_template_attribute_value_ids.name.
+    if (
+      model === 'product.product' &&
+      (field === 'name' || field === 'display_name') &&
+      (op === 'ilike' || op === 'like' || op === '=') &&
+      typeof val === 'string'
+    ) {
+      const stopWords = new Set([
+        'de', 'del', 'en', 'el', 'la', 'los', 'las', 'con', 'para', 'por', 'un', 'una',
+        'color', 'principal', 'medida', 'largo', 'tamano', 'tamaño', 'talla', 'cm', 'mt', 'mts', 'metros',
+      ]);
+      const rawTokens = val
+        .trim()
+        .split(/[\s,:;/-]+/)
+        .map((t) => t.replace(/^%+|%+$/g, ''))
+        .filter((t) => t.length >= 2 && !stopWords.has(t.toLowerCase()))
+        .slice(0, 6);
+
+      if (rawTokens.length >= 1) {
+        for (const tok of rawTokens) {
+          const mDec = tok.match(/^(\d+)[.,](\d{2})$/);
+          const leaves = [
+            ['name', 'ilike', tok],
+            ['default_code', 'ilike', tok],
+            ['product_template_attribute_value_ids.name', 'ilike', tok],
+          ];
+          if (mDec) {
+            const cmStr = String(Number(mDec[1]) * 100 + Number(mDec[2]));
+            leaves.push(['product_template_attribute_value_ids.name', 'ilike', cmStr]);
+          }
+          pushOrLeaves(relaxed, leaves);
+        }
+        changed = true;
+        continue;
+      }
+    }
+
     const isNameField =
       field === 'name' ||
       field === 'display_name' ||
