@@ -1910,8 +1910,9 @@ body {
   color: #78350F;
 }
 
-[data-brand="tactica"] .admin-shell {
-  background: #F8F9FA;
+[data-brand="tactica"] .admin-shell,
+[data-brand="tactica"] .admin-panel {
+  background: #F6F4F7;
   color: #242424;
 }
 
@@ -1921,11 +1922,26 @@ body {
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
   color: #242424;
+  box-shadow: 0 2px 8px rgba(97, 37, 83, 0.06);
+}
+
+[data-brand="tactica"] .stat-card {
+  border-left: 4px solid #BA448E;
+}
+
+[data-brand="tactica"] .stat-card-label {
+  color: #64748B;
+  font-weight: 600;
+}
+
+[data-brand="tactica"] .stat-card-value {
+  color: #612553;
 }
 
 [data-brand="tactica"] .admin-table th {
   background: #BA448E;
   color: #FFFFFF;
+  border-bottom: 2px solid #8E2C69;
 }
 
 [data-brand="tactica"] .admin-table td {
@@ -1933,16 +1949,50 @@ body {
   border-bottom: 1px solid #E2E8F0;
 }
 
-[data-brand="tactica"] .admin-tab {
+[data-brand="tactica"] .admin-table tbody tr:hover {
+  background: rgba(186, 68, 142, 0.04);
+}
+
+[data-brand="tactica"] .admin-tab,
+[data-brand="tactica"] .admin-tabs .btn-action {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  color: #374151;
+}
+
+[data-brand="tactica"] .admin-tab.active,
+[data-brand="tactica"] .admin-tabs .btn-action.active {
+  background: #BA448E;
+  border-color: #BA448E;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+[data-brand="tactica"] .badge-green {
+  background: #D1FAE5;
+  color: #047857;
+}
+
+[data-brand="tactica"] .badge-red {
+  background: #FEE2E2;
+  color: #B91C1C;
+}
+
+[data-brand="tactica"] .badge-orange {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+[data-brand="tactica"] .modal-box input,
+[data-brand="tactica"] .modal-box select,
+[data-brand="tactica"] .modal-box textarea {
   background: #FFFFFF;
   border: 1px solid #CBD5E1;
   color: #242424;
 }
 
-[data-brand="tactica"] .admin-tab.active {
-  background: #BA448E;
-  border-color: #BA448E;
-  color: #FFFFFF;
+[data-brand="tactica"] .modal-box label {
+  color: #374151;
 }
 
 [data-brand="tactica"] .voice-error-banner {
@@ -2180,7 +2230,20 @@ body {
   color: #ef4444;
 }
 
-body.theme-tactica .msg-sources-drawer,
-body.theme-tactica .action-confirm-fields {
+[data-brand="tactica"] .msg-sources-drawer,
+[data-brand="tactica"] .action-confirm-fields {
   background: rgba(97, 37, 83, 0.05);
+  color: #242424;
+}
+
+[data-brand="tactica"] .btn-sources-toggle,
+[data-brand="tactica"] .btn-feedback,
+[data-brand="tactica"] .btn-action-cancel,
+[data-brand="tactica"] .msg-feedback-ack {
+  color: #475569;
+}
+
+[data-brand="tactica"] .msg-source-item code {
+  background: rgba(186, 68, 142, 0.1);
+  color: #612553;
 }
