@@ -231,6 +231,27 @@ export function captureWorkingContextFromTool({
     return;
   }
 
+  if (toolName === 'analisis_inventario_rentabilidad') {
+    const rowsList =
+      parsed.productos_sugeridos_recompra ||
+      parsed.top_productos_rentables ||
+      parsed.mas_vendidos ||
+      [];
+    for (const p of rowsList.slice(0, 12)) {
+      if (p.product_id && p.producto) addEntityToBucket(lineEntities, 'product.product', p.product_id, p.producto);
+    }
+    if (rowsList.length > 0) {
+      capturedDatasets.push({
+        label: `Análisis ${parsed.modo || 'inventario'} (${rowsList.length} productos)`,
+        tool: toolName,
+        model: 'product.product',
+        rowCount: rowsList.length,
+        rows: rowsList.slice(0, MAX_ROWS_PER_DATASET),
+      });
+    }
+    return;
+  }
+
   // 3. Capture entities & structured rows from standard MCP tools (search_records / aggregate_records)
   const rows = Array.isArray(parsed.records)
     ? parsed.records

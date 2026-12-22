@@ -10,6 +10,7 @@ export const COMPOSITE_TOOL_NAMES = new Set([
   'ventas_producto_cliente',
   'cartera_edades',
   'tendencia_top_productos',
+  'analisis_inventario_rentabilidad',
 ]);
 
 export function getCompositeToolDefinitions(enabledModelsMap = null) {
@@ -124,6 +125,37 @@ export function getCompositeToolDefinitions(enabledModelsMap = null) {
     });
   }
 
+  if (has('product.product') && (has('stock.quant') || has('account.move.line') || has('pos.order.line'))) {
+    tools.push({
+      type: 'function',
+      function: {
+        name: 'analisis_inventario_rentabilidad',
+        description:
+          'HERRAMIENTA PREFERIDA para ferreterías/retail/POS e inventarios: combina ventas (Facturación + POS sin duplicar), existencias reales (stock.quant), costos (standard_price), mínimos y compras en tránsito para responder en 1 sola llamada: (1) modo="recompra": qué productos comprar/recomprar y cantidad sugerida; (2) modo="rentabilidad": margen y utilidad bruta por producto; (3) modo="rotacion": productos más vendidos vs. menos vendidos / inventario estancado.',
+        parameters: {
+          type: 'object',
+          properties: {
+            modo: {
+              type: 'string',
+              enum: ['recompra', 'rentabilidad', 'rotacion'],
+              description:
+                '"recompra" (qué comprar/reabastecer), "rentabilidad" (margen y utilidad por producto) o "rotacion" (más vendidos vs menos vendidos/estancados).',
+            },
+            dias: {
+              type: 'integer',
+              description: 'Ventana de análisis en días (por defecto 60 para recompra, 90 para rentabilidad/rotación).',
+            },
+            top_n: {
+              type: 'integer',
+              description: 'Cantidad de productos a devolver por lista (por defecto 15, máximo 30).',
+            },
+          },
+          required: ['modo'],
+        },
+      },
+    });
+  }
+
   return tools;
 }
 
@@ -170,7 +202,7 @@ async function resolvePartners(mcpSession, query) {
   const raw = await mcpSession.callTool('search_records', {
     model: 'res.partner',
     domain: [['name', 'ilike', q]],
-    fields: ['id', 'name', 'vat', 'phone', 'email', 'city'],
+    fields: ['id', 'name', 'vat', 'phone', 'email', 'street', 'city'],
     limit: 10,
   });
   const parsed = safeParseJson(raw);
@@ -360,6 +392,7 @@ export async function executeCompositeTool(toolName, args, { mcpSession, verNum,
         nit: primary.vat || null,
         telefono: primary.phone || null,
         correo: primary.email || null,
+        direccion: primary.street || null,
         ciudad: primary.city || null,
       },
       otros_clientes_similares: partners.slice(1, 5).map((p) => ({ id: p.id, nombre: p.name })),
@@ -691,6 +724,304 @@ export async function executeCompositeTool(toolName, args, { mcpSession, verNum,
       entities: {
         ...(partner ? { 'res.partner': [[partner.id, partner.name]] } : {}),
         'product.product': topProductos.map((p) => [p.product_id, p.producto]),
+      },
+    };
+  }
+
+  if (toolName === 'analisis_inventario_rentabilidad') {
+    const modo = ['recompra', 'rentabilidad', 'rotacion'].includes(args.modo) ? args.modo : 'recompra';
+    const dias = Math.min(365, Math.max(7, Number(args.dias) || (modo === 'recompra' ? 60 : 90)));
+    const topN = Math.min(30, Math.max(5, Number(args.top_n) || 15));
+
+    const [y, m, d] = dates.todayDate.split('-').map(Number);
+    const dateFrom = new Date(Date.UTC(y, m - 1, d - dias)).toISOString().slice(0, 10);
+
+    // 1. Gather sales velocity from Facturación (account.move.line) AND POS (pos.order.line) in parallel
+    const salesJobs = [];
+    const salesByProd = new Map(); // pid -> { pid, nombre, qtyInv, revInv, qtyPos, revPos }
+
+    if (has('account.move.line')) {
+      salesJobs.push(
+        mcpSession
+          .callTool('aggregate_records', {
+            model: 'account.move.line',
+            domain: [...buildInvoiceLineBaseDomain(verNum), ['date', '>=', dateFrom]],
+            groupby: ['product_id'],
+            aggregates: ['quantity:sum', 'price_subtotal:sum'],
+            order: 'quantity:sum desc',
+            limit: 100,
+          })
+          .then((raw) => {
+            for (const g of safeParseJson(raw)?.groups || []) {
+              const pid = m2oId(g.product_id);
+              if (!pid) continue;
+              const cur = salesByProd.get(pid) || {
+                pid,
+                nombre: m2oLabel(g.product_id),
+                qtyInv: 0,
+                revInv: 0,
+                qtyPos: 0,
+                revPos: 0,
+              };
+              cur.qtyInv = Number(g['quantity:sum'] ?? g.quantity ?? 0);
+              cur.revInv = Number(g['price_subtotal:sum'] ?? g.price_subtotal ?? 0);
+              salesByProd.set(pid, cur);
+            }
+          })
+          .catch(() => {})
+      );
+    }
+
+    if (has('pos.order.line')) {
+      salesJobs.push(
+        mcpSession
+          .callTool('aggregate_records', {
+            model: 'pos.order.line',
+            domain: [
+              ['order_id.state', 'in', ['paid', 'done', 'invoiced']],
+              ['order_id.date_order', '>=', `${dateFrom} 00:00:00`],
+            ],
+            groupby: ['product_id'],
+            aggregates: ['qty:sum', 'price_subtotal:sum'],
+            order: 'qty:sum desc',
+            limit: 100,
+          })
+          .then((raw) => {
+            for (const g of safeParseJson(raw)?.groups || []) {
+              const pid = m2oId(g.product_id);
+              if (!pid) continue;
+              const cur = salesByProd.get(pid) || {
+                pid,
+                nombre: m2oLabel(g.product_id),
+                qtyInv: 0,
+                revInv: 0,
+                qtyPos: 0,
+                revPos: 0,
+              };
+              cur.qtyPos = Number(g['qty:sum'] ?? g.qty ?? 0);
+              cur.revPos = Number(g['price_subtotal:sum'] ?? g.price_subtotal ?? 0);
+              salesByProd.set(pid, cur);
+            }
+          })
+          .catch(() => {})
+      );
+    }
+
+    // 2. Gather real internal stock from stock.quant (if enabled)
+    const stockByProd = new Map(); // pid -> { nombre, qty, reserved, available }
+    if (has('stock.quant')) {
+      salesJobs.push(
+        mcpSession
+          .callTool('aggregate_records', {
+            model: 'stock.quant',
+            domain: [['location_id.usage', '=', 'internal']],
+            groupby: ['product_id'],
+            aggregates: ['quantity:sum', 'reserved_quantity:sum'],
+            order: 'quantity:sum desc',
+            limit: 100,
+          })
+          .then((raw) => {
+            for (const g of safeParseJson(raw)?.groups || []) {
+              const pid = m2oId(g.product_id);
+              if (!pid) continue;
+              const qty = Number(g['quantity:sum'] ?? g.quantity ?? 0);
+              const resv = Number(g['reserved_quantity:sum'] ?? g.reserved_quantity ?? 0);
+              stockByProd.set(pid, {
+                nombre: m2oLabel(g.product_id),
+                qty: round2(qty),
+                reserved: round2(resv),
+                available: round2(qty - resv),
+              });
+            }
+          })
+          .catch(() => {})
+      );
+    }
+
+    // 3. Gather min/max orderpoints & incoming purchase orders if enabled
+    const minQtyByProd = new Map();
+    if (has('stock.warehouse.orderpoint')) {
+      salesJobs.push(
+        mcpSession
+          .callTool('search_records', {
+            model: 'stock.warehouse.orderpoint',
+            domain: [['active', '=', true]],
+            fields: ['product_id', 'product_min_qty', 'product_max_qty'],
+            limit: 100,
+          })
+          .then((raw) => {
+            for (const r of safeParseJson(raw)?.records || []) {
+              const pid = m2oId(r.product_id);
+              if (pid) {
+                minQtyByProd.set(pid, {
+                  min: Number(r.product_min_qty || 0),
+                  max: Number(r.product_max_qty || 0),
+                });
+              }
+            }
+          })
+          .catch(() => {})
+      );
+    }
+
+    const incomingByProd = new Map();
+    if (has('purchase.order.line')) {
+      salesJobs.push(
+        mcpSession
+          .callTool('search_records', {
+            model: 'purchase.order.line',
+            domain: [['state', '=', 'purchase']],
+            fields: ['product_id', 'product_qty', 'qty_received'],
+            order: 'id desc',
+            limit: 100,
+          })
+          .then((raw) => {
+            for (const r of safeParseJson(raw)?.records || []) {
+              const pid = m2oId(r.product_id);
+              const pending = Number(r.product_qty || 0) - Number(r.qty_received || 0);
+              if (pid && pending > 0) {
+                incomingByProd.set(pid, round2((incomingByProd.get(pid) || 0) + pending));
+              }
+            }
+          })
+          .catch(() => {})
+      );
+    }
+
+    await Promise.all(salesJobs);
+
+    // Combine product IDs from sales + stock to fetch costs & list prices
+    const allPids = [...new Set([...salesByProd.keys(), ...stockByProd.keys()])].slice(0, 100);
+    const prodMeta = new Map();
+    if (allPids.length > 0 && has('product.product')) {
+      const pRaw = await mcpSession
+        .callTool('search_records', {
+          model: 'product.product',
+          domain: [['id', 'in', allPids]],
+          fields: ['id', 'display_name', 'default_code', 'list_price', 'standard_price'],
+          limit: 100,
+        })
+        .catch(() => null);
+      for (const p of safeParseJson(pRaw)?.records || []) {
+        prodMeta.set(p.id, p);
+      }
+    }
+
+    // Build unified product metrics (avoid double-counting invoiced POS sales via Math.max)
+    const items = allPids.map((pid) => {
+      const s = salesByProd.get(pid);
+      const st = stockByProd.get(pid);
+      const pm = prodMeta.get(pid);
+      const op = minQtyByProd.get(pid);
+      const incoming = incomingByProd.get(pid) || 0;
+
+      const unidades = round2(Math.max(s?.qtyInv || 0, s?.qtyPos || 0));
+      const ventaNeta = round2(Math.max(s?.revInv || 0, s?.revPos || 0));
+      const costoUnit = round2(pm?.standard_price || 0);
+      const precioLista = round2(pm?.list_price || 0);
+      const precioProm = unidades > 0 ? round2(ventaNeta / unidades) : precioLista;
+      const costoTotal = round2(costoUnit * unidades);
+      const utilidadBruta = round2(ventaNeta - costoTotal);
+      const margenPct =
+        ventaNeta > 0 && costoUnit > 0
+          ? round2((utilidadBruta / ventaNeta) * 100)
+          : precioLista > 0 && costoUnit > 0
+            ? round2(((precioLista - costoUnit) / precioLista) * 100)
+            : null;
+      const stockDisp = st ? st.available : null;
+      const ventaDiaria = dias > 0 ? unidades / dias : 0;
+      const diasCobertura =
+        stockDisp !== null && ventaDiaria > 0 ? round2(Math.max(0, stockDisp) / ventaDiaria) : null;
+      const objetivo30d = op?.max ? op.max : Math.ceil(ventaDiaria * 30);
+      const sugerenciaRecompra =
+        stockDisp !== null ? Math.max(0, Math.ceil(objetivo30d - stockDisp - incoming)) : null;
+
+      return {
+        product_id: pid,
+        producto: pm?.display_name || s?.nombre || st?.nombre || `Producto #${pid}`,
+        codigo: pm?.default_code || null,
+        unidades_vendidas: unidades,
+        venta_neta: ventaNeta,
+        precio_lista: precioLista,
+        precio_promedio_venta: precioProm,
+        costo_unitario: costoUnit,
+        utilidad_bruta: utilidadBruta,
+        margen_pct: margenPct,
+        stock_disponible: stockDisp,
+        stock_minimo: op?.min ?? null,
+        en_camino_compras: incoming,
+        dias_cobertura: diasCobertura,
+        sugerencia_recompra_30d: sugerenciaRecompra,
+      };
+    });
+
+    const canales = [
+      has('account.move.line') ? 'Facturación' : null,
+      has('pos.order.line') ? 'POS' : null,
+      has('stock.quant') ? 'Inventario (stock.quant)' : 'Sin permiso stock.quant',
+    ].filter(Boolean);
+
+    let payload;
+    if (modo === 'recompra') {
+      const urgentes = items
+        .filter(
+          (it) =>
+            it.unidades_vendidas > 0 &&
+            (it.stock_disponible === null ||
+              it.stock_disponible <= 0 ||
+              (it.stock_minimo !== null && it.stock_disponible <= it.stock_minimo) ||
+              (it.dias_cobertura !== null && it.dias_cobertura <= 20))
+        )
+        .sort((a, b) => (a.dias_cobertura ?? -1) - (b.dias_cobertura ?? -1) || b.unidades_vendidas - a.unidades_vendidas)
+        .slice(0, topN);
+
+      payload = {
+        modo: 'recompra',
+        periodo: { desde: dateFrom, hasta: dates.todayDate, dias },
+        canales_analizados: canales,
+        productos_evaluados: items.length,
+        productos_sugeridos_recompra: urgentes,
+      };
+    } else if (modo === 'rentabilidad') {
+      const vendidos = items.filter((it) => it.unidades_vendidas > 0);
+      const topRentables = [...vendidos].sort((a, b) => b.utilidad_bruta - a.utilidad_bruta).slice(0, topN);
+      const bajoMargenOSinCosto = [...vendidos]
+        .filter((it) => it.costo_unitario <= 0 || (it.margen_pct !== null && it.margen_pct < 15))
+        .sort((a, b) => (a.margen_pct ?? -999) - (b.margen_pct ?? -999))
+        .slice(0, 10);
+
+      payload = {
+        modo: 'rentabilidad',
+        periodo: { desde: dateFrom, hasta: dates.todayDate, dias },
+        canales_analizados: canales,
+        top_productos_rentables: topRentables,
+        alertas_bajo_margen_o_sin_costo: bajoMargenOSinCosto,
+      };
+    } else {
+      const masVendidos = [...items]
+        .filter((it) => it.unidades_vendidas > 0)
+        .sort((a, b) => b.unidades_vendidas - a.unidades_vendidas)
+        .slice(0, topN);
+      const menosVendidosOEstancados = [...items]
+        .filter((it) => (it.stock_disponible ?? 0) > 0)
+        .sort((a, b) => a.unidades_vendidas - b.unidades_vendidas || (b.stock_disponible ?? 0) - (a.stock_disponible ?? 0))
+        .slice(0, topN);
+
+      payload = {
+        modo: 'rotacion',
+        periodo: { desde: dateFrom, hasta: dates.todayDate, dias },
+        canales_analizados: canales,
+        mas_vendidos: masVendidos,
+        menos_vendidos_o_estancados_con_stock: menosVendidosOEstancados,
+      };
+    }
+
+    return {
+      output: JSON.stringify(payload),
+      summary: `Análisis ${modo} (${dias}d · ${items.length} productos · ${canales.join(' + ')})`,
+      count: items.length,
+      entities: {
+        'product.product': items.slice(0, 12).map((i) => [i.product_id, i.producto]),
       },
     };
   }

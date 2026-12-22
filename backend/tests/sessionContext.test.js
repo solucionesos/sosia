@@ -65,4 +65,38 @@ describe('Session Working Context (Layers 1, 2 & 3)', () => {
     assert.equal(parsed.rows.length, 2);
     assert.equal(parsed.rows[0].factura, 'CM3724');
   });
+
+  it('caches analisis_inventario_rentabilidad results into session context', () => {
+    const state0 = createEmptySessionState();
+    const turnEntities = {};
+    const lineEntities = {};
+    const capturedDatasets = [];
+    const capturedDates = [];
+
+    captureWorkingContextFromTool({
+      toolName: 'analisis_inventario_rentabilidad',
+      parsedArgs: { modo: 'rentabilidad', dias: 90 },
+      toolOutput: JSON.stringify({
+        modo: 'rentabilidad',
+        periodo: { desde: '2026-09-23', hasta: '2026-12-22', dias: 90 },
+        top_productos_rentables: [
+          { product_id: 501, producto: 'TORNILLO HEX 1/4', utilidad_bruta: 450000, margen_pct: 42.5 },
+        ],
+      }),
+      turnEntities,
+      lineEntities,
+      capturedDatasets,
+      capturedDates,
+    });
+
+    const state1 = mergeSessionWorkingContext(state0, {
+      turnEntities,
+      lineEntities,
+      capturedDatasets,
+      capturedDates,
+    });
+    assert.equal(state1.recentDatasets.length, 1);
+    assert.deepEqual(state1.entities['product.product'], [[501, 'TORNILLO HEX 1/4']]);
+    assert.deepEqual(state1.activeDateRange, { desde: '2026-09-23', hasta: '2026-12-22' });
+  });
 });
