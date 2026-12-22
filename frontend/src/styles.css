@@ -1841,19 +1841,61 @@ body {
   color: #6b7280;
 }
 
+[data-brand="tactica"] .kpi-mode-tabs {
+  background: #ECE7EF;
+  border: 1px solid #D8CEE0;
+}
+
+[data-brand="tactica"] .kpi-mode-tab {
+  color: #374151;
+}
+
+[data-brand="tactica"] .kpi-mode-tab:hover {
+  color: #612553;
+}
+
+[data-brand="tactica"] .kpi-mode-tab.active {
+  background: #BA448E;
+  color: #FFFFFF;
+}
+
 [data-brand="tactica"] .kpi-roles-col {
-  background: #F8F9FA;
+  background: #F6F4F7;
   border-right: 1px solid #E2E8F0;
 }
 
-[data-brand="tactica"] .kpi-role-btn {
-  color: #242424;
+[data-brand="tactica"] .kpi-role-btn,
+[data-brand="tactica"] .kpi-role-item {
+  color: #1F2937;
+}
+
+[data-brand="tactica"] .kpi-role-item:hover {
+  background: rgba(186, 68, 142, 0.08);
+  color: #612553;
 }
 
 [data-brand="tactica"] .kpi-role-btn:hover,
-[data-brand="tactica"] .kpi-role-btn.active {
-  background: rgba(186, 68, 142, 0.12);
-  color: #BA448E;
+[data-brand="tactica"] .kpi-role-btn.active,
+[data-brand="tactica"] .kpi-role-item.active {
+  background: rgba(186, 68, 142, 0.14);
+  border-color: #BA448E;
+  color: #612553;
+}
+
+[data-brand="tactica"] .kpi-role-text strong {
+  color: #1F2937;
+}
+
+[data-brand="tactica"] .kpi-role-item.active .kpi-role-text strong {
+  color: #612553;
+}
+
+[data-brand="tactica"] .kpi-role-text small {
+  color: #64748B;
+}
+
+[data-brand="tactica"] .kpi-role-item.active .kpi-role-text small {
+  color: #7A3463;
 }
 
 [data-brand="tactica"] .kpi-item-btn {
